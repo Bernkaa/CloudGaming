@@ -1,18 +1,31 @@
-# Menerbitkan rilis otomatis setiap ada tag versi baru, misalnya v2.2.1
-name: Rilis
+# Saat sebuah rilis diterbitkan di GitHub, bangun installer lalu lampirkan ke rilis itu.
+# Rilis tetap diterbitkan oleh pemilik repo; workflow ini hanya mengisi file dan hash-nya.
+name: Lampirkan installer
 
 on:
-  push:
-    tags: ['v*.*.*']
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 jobs:
-  rilis:
+  installer:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Cocokkan versi dengan tag
+        id: v
+        run: |
+          V=$(grep -oP 'Version = "\K[0-9.]+' Update.cs)
+          TAG="${{ github.event.release.tag_name }}"
+          if [ "v$V" != "$TAG" ]; then
+            echo "::error::Tag $TAG tidak sama dengan versi di Update.cs ($V). Hapus rilis ini dan buat ulang dengan tag v$V."; exit 1
+          fi
+          echo "ver=$V" >> "$GITHUB_OUTPUT"
 
       - name: Pasang alat build
         run: |
@@ -22,21 +35,14 @@ jobs:
       - name: Build installer
         run: ./build.sh
 
-      - name: Cocokkan versi dengan tag
-        id: v
-        run: |
-          V=$(grep -oP 'Version = "\K[0-9.]+' Update.cs)
-          if [ "v$V" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME tidak sama dengan versi di Update.cs ($V)"; exit 1
-          fi
-          test -f "release-notes/notes-$V.md" || { echo "::error::release-notes/notes-$V.md belum ada"; exit 1; }
-          echo "ver=$V" >> "$GITHUB_OUTPUT"
-
-      - name: Terbitkan rilis
+      - name: Lampirkan installer dan hash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=${{ steps.v.outputs.ver }}
-          { cat "release-notes/notes-$V.md"; echo; cat build/sha256.txt; } > notes.md
-          gh release create "$GITHUB_REF_NAME" "build/CloudGaming-Setup-$V.exe" \
-            --title "Cloud Gaming $V" --notes-file notes.md --verify-tag
+          V=${{ steps.v.outputs.ver }}; TAG="${{ github.event.release.tag_name }}"
+          gh release upload "$TAG" "build/CloudGaming-Setup-$V.exe" --clobber
+          # Catatan dari rilis; kalau kosong, ambil dari release-notes/notes-<versi>.md
+          gh release view "$TAG" --json body -q .body | sed '/^SHA-256:/d' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md && [ -f "release-notes/notes-$V.md" ]; then cp "release-notes/notes-$V.md" notes.md; fi
+          { cat notes.md; echo; cat build/sha256.txt; } > final.md
+          gh release edit "$TAG" --notes-file final.md

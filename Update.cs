@@ -120,7 +120,8 @@ static class Updater
         return rel;
     }
     static string S(Dict d, string k) { return d.ContainsKey(k) && d[k] != null ? Convert.ToString(d[k]) : ""; }
-    public static bool Newer(Release r) { return r != null && AppInfo.Cmp(r.Version, AppInfo.Version) > 0; }
+    // Rilis yang installer-nya belum dilampirkan dianggap belum siap
+    public static bool Newer(Release r) { return r != null && r.Url != null && AppInfo.Cmp(r.Version, AppInfo.Version) > 0; }
 
     public static string Download(Release r, Action<int> progress)
     {

@@ -2,9 +2,9 @@
 
 1. Naikkan `Version` dan tambah catatan di `AppInfo.Notes` (file `Update.cs`).
 2. (Opsional) Uji build lokal dengan `./build.sh`.
-3. Tulis catatan rilis di `release-notes/notes-<versi>.md` (tanpa baris SHA-256; itu ditambahkan otomatis).
-4. Commit, lalu buat dan kirim tag: `git tag v<versi> && git push origin main v<versi>`.
-5. GitHub Actions (`.github/workflows/release.yml`) membangun installer, memastikan tag sama dengan versi di `Update.cs`, lalu menerbitkan rilis berisi `CloudGaming-Setup-<versi>.exe` dan catatannya.
+3. Tulis catatan rilis di `release-notes/notes-<versi>.md`, lalu commit dan push ke `main`.
+4. Pemilik repo menerbitkan rilis di GitHub: **Releases > Draft a new release**, tag `v<versi>` (target `main`), judul `Cloud Gaming <versi>`, lalu **Publish release**. Deskripsi boleh dikosongkan.
+5. GitHub Actions (`.github/workflows/release.yml`) memastikan tag sama dengan versi di `Update.cs`, membangun installer, melampirkan `CloudGaming-Setup-<versi>.exe`, dan menambahkan catatan serta hash SHA-256 ke rilis. Tunggu sampai lambang centang hijau muncul di tab Actions (sekitar 3 menit).
 6. Aplikasi yang terpasang akan menemukan versi baru dalam sehari, atau langsung lewat menu Pembaruan.
 
 Repo harus publik. Untuk memakai repo lain, buat `%APPDATA%\CloudGaming\update.json` berisi `{"Repo":"pemilik/nama-repo"}`.
