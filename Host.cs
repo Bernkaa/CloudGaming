@@ -67,10 +67,10 @@ class Sunshine
     public List<Dict> Pending() { try { return Arr(Call("GET", "/api/pin"), "pairings"); } catch (AuthException) { throw; } catch (SetupException) { throw; } catch { return null; } }
     public bool Pin(string id, string pin, string name)
     { var b = new Dict { { "pin", pin }, { "name", name } }; if (id != null) b["pairing_id"] = id; return True(Call("POST", "/api/pin", b)); }
-    public void AddApp(string name, string cmd, string dir)
+    public void AddApp(string name, string cmd, string dir, string image = null)
     {
         var b = new Dict { { "name", name }, { "cmd", cmd }, { "index", -1 }, { "output", "" }, { "exclude-global-prep-cmd", false }, { "elevated", false }, { "auto-detach", true }, { "wait-all", true }, { "exit-timeout", 5 }, { "prep-cmd", new object[0] }, { "detached", new object[0] }, { "image-path", "" } };
-        if (dir != null) b["working-dir"] = dir; Call("POST", "/api/apps", b);
+        if (dir != null) b["working-dir"] = dir; if (image != null) b["image-path"] = image; Call("POST", "/api/apps", b);
     }
     public void DeleteApp(string name, string cmd)
     {
@@ -85,6 +85,9 @@ static class HostSetup
     public const string Svc = "SunshineService";
     public static string Dir()
     {
+#if TEST
+        if (Environment.GetEnvironmentVariable("CG_SUNDIR") != null) return Environment.GetEnvironmentVariable("CG_SUNDIR");
+#endif
         using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Svc))
         {
             var v = k == null ? null : k.GetValue("ImagePath") as string;
@@ -102,6 +105,29 @@ static class HostSetup
             if (!on && s.Status != ServiceControllerStatus.Stopped) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)); }
         }
     }
+    public static string Conf { get { var d = Dir(); return d == null ? null : Path.Combine(d, "config", "sunshine.conf"); } }
+    public static string LogFile { get { var d = Dir(); return d == null ? null : Path.Combine(d, "config", "sunshine.log"); } }
+    public static bool Vigem()
+    {
+#if TEST
+        if (Environment.GetEnvironmentVariable("CG_VIGEM") != null) return Environment.GetEnvironmentVariable("CG_VIGEM") == "1";
+#endif
+        try { return ServiceController.GetDevices().Any(d => d.ServiceName.Equals("ViGEmBus", StringComparison.OrdinalIgnoreCase) && d.Status == ServiceControllerStatus.Running); } catch { return false; }
+    }
+    public static string GetOutput() { try { var m = Regex.Match(File.ReadAllText(Conf), @"(?m)^\s*output_name\s*=\s*(\S+)\s*$"); return m.Success ? m.Groups[1].Value : null; } catch { return null; } }
+    // Pilih monitor: null berarti biarkan Sunshine memakai monitor utama
+    public static string SetOutputText(string t, string id)
+    {
+        t = Regex.Replace(t, @"(?m)^\s*output_name\s*=.*(\r?\n|$)", "");
+        if (id == null) return t;
+        return t + (t != "" && !t.EndsWith("\n") ? "\r\n" : "") + "output_name = " + id + "\r\n";
+    }
+    public static void SetOutput(string id)
+    {
+        if (id != null && !Regex.IsMatch(id, @"^\{[0-9a-fA-F\-]{36}\}$")) throw new Exception("ID monitor tidak dikenal.");
+        var conf = Conf; var old = File.Exists(conf) ? File.ReadAllText(conf) : ""; File.WriteAllText(conf, SetOutputText(old, id), new UTF8Encoding(false));
+        Toggle(false); Toggle(true);
+    }
     public static string MergeConf(string t)
     {
         var add = "";
@@ -112,13 +138,13 @@ static class HostSetup
     static void Tool(string exe, string args, bool must = true)
     { var o = new StringBuilder(); int c = Sys.Run(Path.Combine(Environment.SystemDirectory, exe), args, 30000, l => o.AppendLine(l)); if (must && c != 0) throw new Exception(exe + " gagal: " + o.ToString().Trim()); }
 
-    public static void All(Action<string> log)
+    public static void All(Action<string> log, bool home)
     {
         Sys.Winget("LizardByte.Sunshine", "Sunshine", "https://github.com/LizardByte/Sunshine/releases/latest", () => Dir() != null, log);
-        Sys.Winget("Tailscale.Tailscale", "Tailscale", "https://tailscale.com/download/windows", () => Sys.Tailscale != null, log);
-        Sys.TailscaleLogin(log);
+        if (!home) { Sys.Winget("Tailscale.Tailscale", "Tailscale", "https://tailscale.com/download/windows", () => Sys.Tailscale != null, log); Sys.TailscaleLogin(log); }
+        else log("Mode jaringan rumah: Tailscale dilewati.");
 
-        log("Membatasi akses ke jaringan rumah dan Tailscale.");
+        log("Membatasi akses ke jaringan rumah" + (home ? "." : " dan Tailscale."));
         var dir = Dir(); var conf = Path.Combine(dir, "config", "sunshine.conf"); var old = File.Exists(conf) ? File.ReadAllText(conf) : "";
         var now = MergeConf(old);
         if (now != old) { Directory.CreateDirectory(Path.GetDirectoryName(conf)); if (old != "" && !File.Exists(conf + ".bak-cloudgaming")) File.Copy(conf, conf + ".bak-cloudgaming"); File.WriteAllText(conf, now, new UTF8Encoding(false)); }
@@ -130,6 +156,7 @@ static class HostSetup
 
         log("Menyalakan Sunshine.");
         Tool("sc.exe", "config " + Svc + " start= auto"); Toggle(false); Toggle(true);
+        if (!Vigem()) log("Catatan: driver controller ViGEmBus belum terpasang. Keyboard dan mouse tetap bisa; untuk controller, lihat menu Diagnosis.");
         log("Selesai. Lanjut ke menu Pairing untuk menghubungkan client.");
     }
 
@@ -196,23 +223,31 @@ class HostForm : Shell
 {
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
     readonly Sunshine api = new Sunshine(); bool asking, busy;
-    Dot dSun, dTs; Label lSun, lTs, lIp, lGpu; TextBox log, pin, cname; Btn bSetup, bToggle, bPin; ItemList pend, paired, apps;
+    Dot dSun, dTs, dPad; Label lSun, lTs, lIp, lGpu, lPad;
+    class HostPrefs { public bool Home, Tray, Guided; }
+    HostPrefs hp; readonly string hpFile = Path.Combine(Sys.DataDir, "host.json"); readonly bool startHidden;
+    void SaveHp() { try { File.WriteAllText(hpFile, Sys.Json.Serialize(hp)); } catch { } } TextBox log, pin, cname; Btn bSetup, bToggle, bPin; ItemList pend, paired, apps;
     readonly string credFile = Path.Combine(Sys.DataDir, "host.dat"); readonly Timer tick = new Timer { Interval = 3000 };
 
-    public HostForm() : base("Cloud Gaming Host", "Host: tempat game")
+    public HostForm(bool tray = false) : base("Cloud Gaming Host", "Host: tempat game")
     {
-        LoadCred();
+        LoadCred(); startHidden = tray;
+        try { hp = Sys.Json.Deserialize<HostPrefs>(File.ReadAllText(hpFile)) ?? new HostPrefs(); } catch { hp = new HostPrefs(); }
         var p = Page("Status", "Status PC ini", "Host tetap aktif walaupun jendela ini ditutup, selama PC menyala.");
-        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98, 644, 176); p.Controls.Add(c);
-        dSun = Row(c, 16, "Sunshine", out lSun); dTs = Row(c, 54, "Tailscale", out lTs);
-        Ui.Lbl(c, "Alamat host", 42, 92, 120, 24, 10, false, Ui.Muted); lIp = Ui.Lbl(c, "belum ada", 170, 88, 300, 30, 14, true);
-        Ui.Button(c, "Salin alamat", 504, 86, 124, () => { if (lIp.Text.StartsWith("100.")) Clipboard.SetText(lIp.Text); });
-        Ui.Lbl(c, "Kartu grafis", 42, 134, 120, 24, 10, false, Ui.Muted); lGpu = Ui.Lbl(c, "memeriksa", 170, 134, 460, 24, 10);
-        bSetup = Ui.Button(p, "Siapkan PC ini sebagai host", 28, 290, 250, Setup, true);
-        bToggle = Ui.Button(p, "Hentikan host", 290, 290, 150, Toggle); bToggle.Enabled = false;
-        var awake = Ui.Check(p, "Cegah PC tidur selama aplikasi ini terbuka", 28, 338, 500, false);
+        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98, 644, 196); p.Controls.Add(c);
+        dSun = Row(c, 14, "Sunshine", out lSun); dTs = Row(c, 46, "Tailscale", out lTs); dPad = Row(c, 78, "Controller", out lPad);
+        Ui.Lbl(c, "Alamat host", 42, 118, 120, 24, 10, false, Ui.Muted); lIp = Ui.Lbl(c, "belum ada", 170, 114, 300, 30, 14, true);
+        Ui.Button(c, "Salin alamat", 504, 112, 124, () => { if (Regex.IsMatch(lIp.Text, @"^\d")) Clipboard.SetText(lIp.Text); });
+        Ui.Lbl(c, "Kartu grafis", 42, 160, 120, 24, 10, false, Ui.Muted); lGpu = Ui.Lbl(c, "memeriksa", 170, 160, 460, 24, 10);
+        bSetup = Ui.Button(p, "Siapkan PC ini sebagai host", 28, 306, 250, Setup, true);
+        bToggle = Ui.Button(p, "Hentikan host", 290, 306, 150, Toggle); bToggle.Enabled = false;
+        var awake = Ui.Check(p, "Cegah PC tidur selama aplikasi ini terbuka", 28, 350, 640, false);
         awake.CheckedChanged += (s, e) => { try { SetThreadExecutionState(awake.Checked ? 0x80000001u : 0x80000000u); } catch { } };
-        log = Ui.At(new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Ui.Panel, ForeColor = Ui.Muted, Font = Ui.F(9.5f), ScrollBars = ScrollBars.Vertical }, 28, 374, 644, 200); p.Controls.Add(log);
+        var home = Ui.Check(p, "Jaringan rumah saja (tanpa Tailscale)", 28, 376, 640, hp.Home);
+        home.CheckedChanged += (s, e) => { hp.Home = home.Checked; SaveHp(); Refresh0(); };
+        var trayChk = Ui.Check(p, "Mulai bersama Windows dan tetap berjalan di tray saat jendela ditutup", 28, 402, 640, hp.Tray);
+        trayChk.CheckedChanged += (s, e) => { bool on = trayChk.Checked; Bg(() => { Autostart.Set(on); return 0; }, x => { hp.Tray = on; SaveHp(); }, x => { Ui.Error(this, x.Message); trayChk.Checked = false; }); };
+        log = Ui.At(new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Ui.Panel, ForeColor = Ui.Muted, Font = Ui.F(9.5f), ScrollBars = ScrollBars.Vertical }, 28, 436, 644, 138); p.Controls.Add(log);
         log.Text = "Klik \"Siapkan PC ini sebagai host\" untuk memasang dan mengatur semuanya.";
 
         p = Page("Pairing", "Hubungkan client", "Di laptop bermain, masukkan alamat host lalu klik Hubungkan. Ketik PIN yang muncul di sana ke sini.");
@@ -230,9 +265,18 @@ class HostForm : Shell
         apps = Ui.List(p, 28, 98, 644, 430); apps.EmptyText = "Daftar belum dimuat.";
         Ui.Button(p, "Tambah dari Steam", 28, 546, 170, AddSteam, true); Ui.Button(p, "Tambah file .exe", 210, 546, 150, AddExe); Ui.Button(p, "Hapus dari daftar", 522, 546, 150, DelApp);
 
+        DiagPage();
+        HistoryPage();
+        GuidePage();
         AddUpdatePage();
-        tick.Tick += (s, e) => { Refresh0(); if (Current == 1) LoadPair(false); };
-        Shown += (s, e) => { Refresh0(); tick.Start(); Bg(Gpu, t => lGpu.Text = t, x => lGpu.Text = "tidak terbaca"); };
+        TraySetup();
+        tick.Tick += (s, e) => { Refresh0(); if (Current == 1) LoadPair(false); Watch(); };
+        Shown += (s, e) =>
+        {
+            Refresh0(); tick.Start(); Bg(Gpu, t => lGpu.Text = t, x => lGpu.Text = "tidak terbaca"); Watch();
+            if (startHidden) BeginInvoke(new Action(Hide));
+            else if (!hp.Guided) { hp.Guided = true; SaveHp(); Go(5); }
+        };
     }
     Dot Row(Panel c, int y, string name, out Label val)
     { var d = Ui.At(new Dot(), 18, y + 6, 12, 12); c.Controls.Add(d); Ui.Lbl(c, name, 42, y, 120, 24, 10, false, Ui.Muted); val = Ui.Lbl(c, "memeriksa", 170, y, 460, 24, 10, true); return d; }
@@ -244,25 +288,29 @@ class HostForm : Shell
     void Refresh0()
     {
         if (refreshing) return; refreshing = true;
-        Bg(() => new[] { HostSetup.State(), Sys.Tailscale == null ? "none" : "ok", Sys.TailscaleIp() }, r =>
+        bool home = hp.Home;
+        Bg(() => new[] { HostSetup.State(), Sys.Tailscale == null ? "none" : "ok", home ? null : Sys.TailscaleIp(), HostSetup.Vigem() ? "1" : "0", Net.LocalIp() }, r =>
         {
             refreshing = false;
             lSun.Text = r[0] == "on" ? "Berjalan, siap menerima client" : r[0] == "off" ? "Berhenti" : "Belum terpasang"; dSun.Col = r[0] == "on" ? Ui.Good : r[0] == "off" ? Ui.Warn : Ui.Bad;
             lTs.Text = r[2] != null ? "Tersambung" : r[1] == "ok" ? "Belum login atau terputus" : "Belum terpasang"; dTs.Col = r[2] != null ? Ui.Good : r[1] == "ok" ? Ui.Warn : Ui.Bad;
-            lIp.Text = r[2] ?? "belum ada"; bToggle.Enabled = !busy && r[0] != "none"; bToggle.Text = r[0] == "on" ? "Hentikan host" : "Nyalakan host";
+            if (home) { lTs.Text = "Tidak dipakai (jaringan rumah saja)"; dTs.Col = Ui.Muted; }
+            lPad.Text = r[3] == "1" ? "Driver ViGEmBus aktif" : "Driver ViGEmBus belum terpasang"; dPad.Col = r[3] == "1" ? Ui.Good : Ui.Warn;
+            lIp.Text = (home ? r[4] : r[2]) ?? "belum ada"; bToggle.Enabled = !busy && r[0] != "none"; bToggle.Text = r[0] == "on" ? "Hentikan host" : "Nyalakan host";
         }, x => refreshing = false);
     }
     void Setup()
     {
         busy = true; bSetup.Enabled = bToggle.Enabled = false; log.Text = "Memulai penyiapan.";
-        Bg(() => { HostSetup.All(Log); return 0; }, r => { busy = false; bSetup.Enabled = true; Refresh0(); }, x => { busy = false; bSetup.Enabled = true; Log("GAGAL: " + x.Message); });
+        bool home = hp.Home;
+        Bg(() => { HostSetup.All(Log, home); return 0; }, r => { busy = false; bSetup.Enabled = true; Refresh0(); }, x => { busy = false; bSetup.Enabled = true; Log("GAGAL: " + x.Message); });
     }
     void Toggle()
     {
         bool on = bToggle.Text.StartsWith("Nyala"); if (!on && !Ui.Ask(this, "Hentikan host? Sesi bermain yang sedang berjalan akan terputus.")) return;
         bToggle.Enabled = false; Bg(() => { HostSetup.Toggle(on); return 0; }, r => Refresh0());
     }
-    protected override void OnPage(int i) { if (i == 1) LoadPair(true); if (i == 2) LoadApps(); }
+    protected override void OnPage(int i) { if (i == 1) LoadPair(true); if (i == 2) LoadApps(); if (i == 3) LoadDiag(); if (i == 4) LoadHistory(); if (i == 5) guide.Refresh(this); }
 
     // Panggilan API; kalau perlu login, minta akun dulu lalu ulangi
     void Api<T>(Func<T> f, Action<T> done, bool ask = true, Action always = null)
@@ -334,7 +382,10 @@ class HostForm : Shell
         var have = apps.Items.Cast<Item>().Select(i => (string)i.Tag).ToList(); var g = HostSetup.SteamGames().Where(x => !have.Contains((string)x.Tag)).ToList();
         if (g.Count == 0) { Ui.Error(this, "Tidak ada game Steam baru yang ditemukan di PC ini."); return; }
         using (var f = new PickForm(g)) if (f.ShowDialog(this) == DialogResult.OK)
-            { var pick = f.L.CheckedIndices.Cast<int>().Select(i => g[i]).ToList(); Api(() => { foreach (var x in pick) api.AddApp(x.Title, (string)x.Tag, null); return 0; }, r => LoadApps()); }
+            {
+                var pick = f.L.CheckedIndices.Cast<int>().Select(i => g[i]).ToList(); var dir = HostSetup.Dir();
+                Api(() => { foreach (var x in pick) api.AddApp(x.Title, (string)x.Tag, null, Covers.Steam(((string)x.Tag).Split('/').Last(), dir)); return 0; }, r => LoadApps());
+            }
     }
     void AddExe()
     {
@@ -346,5 +397,132 @@ class HostForm : Shell
         var s = apps.Sel; if (s == null) { Ui.Error(this, "Pilih game dulu."); return; }
         if (Ui.Ask(this, "Hapus \"" + s.Title + "\" dari daftar? File game tidak ikut terhapus.")) Api(() => { api.DeleteApp(s.Title, (string)s.Tag); return 0; }, r => LoadApps());
     }
+    // ---------- Diagnosis: masalah dari log, driver controller, monitor, MAC ----------
+    Panel findBox; ComboBox cMon; Label lMac, lDrv; Btn bDrv; List<Display> mons = new List<Display>();
+    void DiagPage()
+    {
+        var p = Page("Diagnosis", "Diagnosis", "Dibaca dari log Sunshine sejak terakhir menyala. Diperbarui setiap kali halaman ini dibuka.");
+        Ui.Lbl(p, "Yang perlu diperhatikan", 28, 96, 400, 22, 10, true);
+        findBox = Ui.At(new Panel { BackColor = Ui.Panel, AutoScroll = true }, 28, 120, 644, 150); p.Controls.Add(findBox);
+        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 282, 644, 56); p.Controls.Add(c);
+        Ui.Lbl(c, "Driver controller", 18, 16, 150, 24, 10, false, Ui.Muted); lDrv = Ui.Lbl(c, "memeriksa", 170, 16, 300, 24, 10, true);
+        bDrv = Ui.Button(c, "Unduh ViGEmBus", 484, 10, 144, () => Sys.Open("https://github.com/nefarius/ViGEmBus/releases/latest"));
+        c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 350, 644, 96); p.Controls.Add(c);
+        Ui.Lbl(c, "Monitor yang di-stream", 18, 12, 300, 22, 10, true);
+        cMon = Ui.Combo(c, 18, 44, 440, new[] { "Otomatis (monitor utama)" }, 0); Ui.Button(c, "Terapkan", 470, 42, 158, ApplyMonitor, true);
+        c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 458, 644, 56); p.Controls.Add(c);
+        Ui.Lbl(c, "Alamat MAC", 18, 16, 150, 24, 10, false, Ui.Muted); lMac = Ui.Lbl(c, Net.Mac() ?? "tidak terbaca", 170, 14, 300, 28, 12, true);
+        Ui.Button(c, "Salin", 484, 10, 144, () => { if (Net.Mac() != null) Clipboard.SetText(Net.Mac()); });
+        Ui.Lbl(p, "Alamat MAC diisi di laptop untuk tombol Nyalakan host (Wake-on-LAN, hanya di jaringan yang sama).", 28, 520, 644, 20, 9, false, Ui.Muted);
+        Ui.Button(p, "Buat laporan masalah", 28, 548, 200, MakeReport);
+    }
+    void LoadDiag()
+    {
+        Bg(() => { var log = LogScan.Read(HostSetup.LogFile); bool v = HostSetup.Vigem(); return Tuple.Create(LogScan.Findings(log, v), LogScan.Displays(log), HostSetup.GetOutput(), v); }, r =>
+        {
+            findBox.Controls.Clear(); int y = 10;
+            foreach (var f in r.Item1)
+            {
+                var d = Ui.At(new Dot { Col = f.Col }, 18, y + 6, 10, 10); findBox.Controls.Add(d);
+                var l = Ui.Lbl(findBox, f.Text, 38, y, 590, 40, 9.5f); y += 46;
+            }
+            lDrv.Text = r.Item4 ? "ViGEmBus aktif" : "ViGEmBus belum terpasang"; lDrv.ForeColor = r.Item4 ? Ui.Good : Ui.Warn; bDrv.Visible = !r.Item4;
+            mons = r.Item2; cMon.Items.Clear(); cMon.Items.Add("Otomatis (monitor utama)"); int sel = 0;
+            for (int i = 0; i < mons.Count; i++)
+            {
+                var m = mons[i]; cMon.Items.Add((m.Friendly == "" ? m.Name : m.Friendly) + "  " + m.W + "x" + m.H + (m.Primary ? "  (utama)" : ""));
+                if (string.Equals(m.Id, r.Item3, StringComparison.OrdinalIgnoreCase)) sel = i + 1;
+            }
+            if (r.Item3 != null && sel == 0) { cMon.Items.Add("Monitor tersimpan (sedang tidak tersambung)"); sel = cMon.Items.Count - 1; }
+            cMon.SelectedIndex = sel; cMon.Tag = sel;
+        });
+    }
+    void ApplyMonitor()
+    {
+        int i = cMon.SelectedIndex; if (i < 0 || i == (int)(cMon.Tag ?? 0)) return; if (i > mons.Count) return;
+        string id = i == 0 ? null : mons[i - 1].Id;
+        if (!Ui.Ask(this, "Sunshine akan dinyalakan ulang untuk memakai monitor ini. Sesi bermain yang sedang berjalan akan terputus. Lanjutkan?")) return;
+        Bg(() => { HostSetup.SetOutput(id); return 0; }, x => { MessageBox.Show(this, "Monitor diterapkan. Sambungkan ulang dari laptop.", "Cloud Gaming"); LoadDiag(); });
+    }
+    void MakeReport()
+    {
+        var info = new List<KeyValuePair<string, string>>
+        {
+            new KeyValuePair<string, string>("Sunshine", HostSetup.State() + " - " + (HostSetup.Dir() ?? "tidak ditemukan")),
+            new KeyValuePair<string, string>("Tailscale", hp.Home ? "tidak dipakai" : (Sys.TailscaleIp() ?? "belum tersambung")),
+            new KeyValuePair<string, string>("ViGEmBus", HostSetup.Vigem() ? "aktif" : "belum terpasang"),
+            new KeyValuePair<string, string>("Kartu grafis", lGpu.Text),
+            new KeyValuePair<string, string>("Monitor dipilih", HostSetup.GetOutput() ?? "otomatis"),
+        };
+        var dir = HostSetup.Dir(); var files = dir == null ? new string[0] : new[] { "sunshine.log", "sunshine.log.1", "sunshine.conf", "apps.json" }.Select(f => Path.Combine(dir, "config", f)).ToArray();
+        Bg(() => Report.Make("Host", info, files), f => { MessageBox.Show(this, "Laporan disimpan di Desktop:\n" + f + "\n\nIsinya log dan pengaturan Sunshine, tanpa kata sandi, sertifikat, atau daftar perangkat. Periksa dulu sebelum dibagikan.", "Cloud Gaming"); Report.Show(f); });
+    }
+
+    // ---------- Riwayat sesi ----------
+    ItemList hist;
+    void HistoryPage()
+    {
+        var p = Page("Riwayat", "Riwayat sesi", "Siapa yang tersambung, kapan, dan berapa lama. Disimpan di PC ini, paling banyak 300 sesi terakhir.");
+        hist = Ui.List(p, 28, 98, 644, 470); hist.EmptyText = "Belum ada sesi yang tercatat.";
+    }
+    List<Session> sessions = new List<Session>();
+    void LoadHistory()
+    {
+        hist.Fill(sessions.Select(x => new Item
+        {
+            Title = x.Start.ToString("dd MMM yyyy  HH:mm", new System.Globalization.CultureInfo("id-ID")) + "   " + (x.App == "" ? "Sesi bermain" : x.App),
+            Sub = History.Dur(x) + (x.From == "" ? "" : "   |   dari " + x.From)
+        }));
+    }
+
+    // ---------- Pantau log: riwayat dan notifikasi ----------
+    NotifyIcon trayIcon; DateTime lastSeen = DateTime.MinValue; HashSet<string> seenPair = new HashSet<string>(); bool watching, quitting; int watchN;
+    void Watch()
+    {
+        if (watching) return; watching = true; bool checkPair = api.User != "" && (watchN++ % 2 == 0);
+        Bg(() => Tuple.Create(History.Merge(LogScan.Sessions(LogScan.Read(HostSetup.LogFile))), checkPair ? api.Pending() : null), r =>
+        {
+            watching = false; bool first = lastSeen == DateTime.MinValue; sessions = r.Item1;
+            var fresh = sessions.Where(x => x.Start > lastSeen).OrderBy(x => x.Start).ToList();
+            if (sessions.Count > 0) lastSeen = sessions.Max(x => x.Start);
+            if (!first) foreach (var x in fresh) Notify("Perangkat tersambung", (x.From == "" ? "Sebuah perangkat" : x.From) + " mulai bermain" + (x.App == "" ? "." : " " + x.App + "."), 4);
+            if (r.Item2 != null) foreach (var d in r.Item2)
+            {
+                var id = Sunshine.Str(d, "id"); if (id == "" || !seenPair.Add(id)) continue;
+                Notify("Permintaan pairing baru", (Sunshine.Str(d, "name") == "" ? "Perangkat baru" : Sunshine.Str(d, "name")) + " ingin terhubung. Klik untuk membuka.", 1);
+            }
+            if (Current == 4) LoadHistory();
+        }, x => watching = false);
+    }
+    int notifyPage;
+    void Notify(string title, string text, int page) { if (trayIcon == null) return; notifyPage = page; trayIcon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info); }
+    void TraySetup()
+    {
+        trayIcon = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = "Cloud Gaming Host", Visible = true };
+        var m = new ContextMenuStrip(); m.Items.Add("Buka Cloud Gaming", null, (s, e) => ShowMe(-1)); m.Items.Add("Keluar", null, (s, e) => { quitting = true; Close(); });
+        trayIcon.ContextMenuStrip = m; trayIcon.DoubleClick += (s, e) => ShowMe(-1); trayIcon.BalloonTipClicked += (s, e) => ShowMe(notifyPage);
+        FormClosing += (s, e) =>
+        {
+            if (hp.Tray && !quitting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); Notify("Cloud Gaming tetap berjalan", "Host masih aktif di tray. Klik kanan ikonnya untuk keluar.", 0); return; }
+            trayIcon.Visible = false;
+        };
+    }
+    void ShowMe(int page) { Show(); WindowState = FormWindowState.Normal; Activate(); if (page >= 0) Go(page); }
+
+    // ---------- Panduan ----------
+    Guide guide;
+    void GuidePage()
+    {
+        var p = Page("Panduan", "Panduan penyiapan", "Ikuti langkah ini dari atas. Titik hijau berarti langkah itu sudah beres.");
+        guide = new Guide(p);
+        guide.Add("Siapkan PC ini sebagai host", "Memasang Sunshine dan mengatur firewall.", () => HostSetup.State() == "on", "Buka Status", () => Go(0));
+        guide.Add("Sambungkan Tailscale", "Untuk main dari jauh. Lewati kalau memilih jaringan rumah saja.", () => hp.Home || Sys.TailscaleIp() != null, "Buka Status", () => Go(0));
+        guide.Add("Buat akun Sunshine dan tambah game", "Buka Daftar game; aplikasi akan meminta akun lalu menampilkan daftar.", () => api.User == "" ? (bool?)false : (Sunshine.Arr(api.Call("GET", "/api/apps"), "apps") ?? new List<Dict>()).Count > 2, "Daftar game", () => Go(2));
+        guide.Add("Pasang driver controller", "ViGEmBus, supaya joystick dari laptop terbaca. Restart PC setelahnya.", () => HostSetup.Vigem(), "Unduh", () => Sys.Open("https://github.com/nefarius/ViGEmBus/releases/latest"));
+        guide.Add("Izinkan laptop bermain", "Di laptop klik Hubungkan, lalu ketik PIN-nya di menu Pairing.", () => api.User == "" ? (bool?)false : (Sunshine.Arr(api.Call("GET", "/api/clients/list"), "named_certs") ?? new List<Dict>()).Count > 0, "Pairing", () => Go(1));
+        guide.Add("Pilih monitor (kalau lebih dari satu)", "Supaya gambar dan keyboard tidak masuk ke monitor yang salah.", () => LogScan.Displays(LogScan.Read(HostSetup.LogFile)).Count <= 1 ? (bool?)true : HostSetup.GetOutput() != null ? (bool?)true : null, "Diagnosis", () => Go(3));
+        Ui.Button(p, "Periksa ulang", 28, 528, 150, () => guide.Refresh(this), true);
+    }
+
     protected override bool CanLeave() { if (busy) Ui.Error(this, "Tunggu sampai penyiapan selesai."); return !busy; }
 }

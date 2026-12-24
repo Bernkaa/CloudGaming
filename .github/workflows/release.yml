@@ -30,17 +30,26 @@ jobs:
       - name: Pasang alat build
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mono-complete nsis binutils-mingw-w64-x86-64 gcc
+          sudo apt-get install -y -qq mono-complete nsis binutils-mingw-w64-x86-64 gcc osslsigncode
 
       - name: Build installer
-        run: ./build.sh
+        env:
+          SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+          SIGN_PASS: ${{ secrets.SIGN_PASS }}
+        run: |
+          # Bila secret sertifikat diisi, installer ikut ditandatangani
+          if [ -n "$SIGN_PFX_BASE64" ]; then echo "$SIGN_PFX_BASE64" | base64 -d > "$RUNNER_TEMP/sign.pfx"; export SIGN_PFX="$RUNNER_TEMP/sign.pfx"; fi
+          ./build.sh
+          rm -f "$RUNNER_TEMP/sign.pfx"
 
       - name: Lampirkan installer dan hash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.v.outputs.ver }}; TAG="${{ github.event.release.tag_name }}"
-          gh release upload "$TAG" "build/CloudGaming-Setup-$V.exe" --clobber
+          # Salinan bernama tetap untuk tautan .../releases/latest/download/CloudGaming-Setup.exe
+          cp "build/CloudGaming-Setup-$V.exe" build/CloudGaming-Setup.exe
+          gh release upload "$TAG" "build/CloudGaming-Setup-$V.exe" build/CloudGaming-Setup.exe --clobber
           # Catatan dari rilis; kalau kosong, ambil dari release-notes/notes-<versi>.md
           gh release view "$TAG" --json body -q .body | sed '/^SHA-256:/d' > notes.md
           if ! grep -q '[^[:space:]]' notes.md && [ -f "release-notes/notes-$V.md" ]; then cp "release-notes/notes-$V.md" notes.md; fi

@@ -64,7 +64,7 @@ static class Program
         bool first; using (new System.Threading.Mutex(true, "CloudGaming-" + mode, out first))
         {
             if (!first) { MessageBox.Show(mode == "host" ? "Cloud Gaming sudah terbuka sebagai host." : "Cloud Gaming sudah terbuka untuk bermain.", "Cloud Gaming"); return; }
-            Application.Run(mode == "host" ? (Form)new HostForm() : new ClientForm());
+            Application.Run(mode == "host" ? (Form)new HostForm(Array.IndexOf(a, "--tray") >= 0) : new ClientForm());
         }
     }
 }

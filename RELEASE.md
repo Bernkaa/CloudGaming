@@ -9,3 +9,11 @@
 
 Repo harus publik. Untuk memakai repo lain, buat `%APPDATA%\CloudGaming\update.json` berisi `{"Repo":"pemilik/nama-repo"}`.
 Pembaruan hanya dipasang jika hash SHA-256 file cocok dengan yang dicatat GitHub.
+
+## Tanda tangan digital (opsional)
+
+Kalau sudah punya sertifikat code signing (.pfx), tambahkan dua secret di repo (**Settings > Secrets and variables > Actions**):
+- `SIGN_PFX_BASE64`: isi file .pfx dalam base64 (`base64 -w0 sertifikat.pfx`)
+- `SIGN_PASS`: kata sandi .pfx
+
+Rilis berikutnya otomatis ditandatangani. Tanpa secret ini, installer tetap dibuat tanpa tanda tangan.

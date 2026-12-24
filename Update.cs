@@ -16,7 +16,7 @@ using Dict = System.Collections.Generic.Dictionary<string, object>;
 // Satu-satunya tempat nomor versi. build.sh membacanya untuk file dan installer.
 static class AppInfo
 {
-    public const string Version = "2.2.1";
+    public const string Version = "2.3.0";
     // Rilis diambil dari GitHub Releases repo ini. Bisa diganti lewat %APPDATA%\CloudGaming\update.json
     public const string DefaultRepo = "Bernkaa/CloudGaming";
 
@@ -24,6 +24,16 @@ static class AppInfo
     public const string ThirdParty = "Cloud Gaming tidak menyertakan program lain di dalam installer-nya. Program berikut dipasang terpisah dari sumber resminya dan tunduk pada lisensinya masing-masing:\n\n  •  Sunshine (LizardByte): GPL-3.0\n  •  Moonlight (Moonlight Game Streaming Project): GPL-3.0\n  •  Tailscale: lisensi dan ketentuan layanan Tailscale\n  •  ViGEmBus (Nefarius Software Solutions): lisensi dari pembuatnya";
     public static readonly string[][] Notes =
     {
+        new[] { "2.3.0", "25 Desember 2026",
+            "Host: status driver controller (ViGEmBus) dan tombol unduhnya.",
+            "Host: menu Diagnosis membaca log Sunshine dan menjelaskan masalah yang dikenali.",
+            "Host: pilih monitor yang di-stream bila PC punya lebih dari satu monitor.",
+            "Host: riwayat sesi, notifikasi saat perangkat tersambung atau meminta pairing, ikon tray, dan mulai bersama Windows.",
+            "Host: sampul game Steam otomatis saat menambah game.",
+            "Client: tes controller, profil kualitas per game, tawaran sambung ulang saat sesi terputus.",
+            "Client: tombol Nyalakan host (Wake-on-LAN, di jaringan yang sama).",
+            "Mode jaringan rumah tanpa Tailscale di kedua peran.",
+            "Menu Panduan untuk penyiapan pertama dan tombol Buat laporan masalah." },
         new[] { "2.2.1", "25 Desember 2026",
             "Aplikasi kini berlisensi MIT. Teks lisensinya ada di menu Pembaruan dan di folder instalasi.",
             "Pemberitahuan tentang komponen pihak ketiga (Sunshine, Moonlight, Tailscale, ViGEmBus)." },
