@@ -1,0 +1,350 @@
+// Copyright (c) 2026 Alvian William Yudhistira
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Management;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.ServiceProcess;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Dict = System.Collections.Generic.Dictionary<string, object>;
+
+class AuthException : Exception { public AuthException() : base("Username atau password Sunshine salah.") { } }
+class SetupException : Exception { public SetupException() : base("Sunshine belum punya akun.") { } }
+
+// Klien API Sunshine. Hanya berbicara ke PC ini sendiri.
+class Sunshine
+{
+#if TEST
+    static readonly string Base = Environment.GetEnvironmentVariable("CG_SUN");
+#else
+    const string Base = "https://localhost:47990";
+#endif
+    public string User = "", Pass = "";
+    static Sunshine()
+    {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; ServicePointManager.Expect100Continue = false;
+    }
+    public object Call(string method, string path, object body = null)
+    {
+        var r = (HttpWebRequest)WebRequest.Create(Base + path);
+        r.Method = method; r.AllowAutoRedirect = false; r.Timeout = r.ReadWriteTimeout = 30000; r.Proxy = null;
+        // Sertifikat Sunshine dibuat sendiri oleh PC ini; alamatnya selalu localhost
+        r.ServerCertificateValidationCallback = (s, c, ch, e) => true;
+        if (User != "") r.Headers["Authorization"] = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(User + ":" + Pass));
+        if (method != "GET")
+        {
+            if (User != "" && path != "/api/password")
+                try { var t = Call("GET", "/api/csrf-token") as Dict; if (t != null && t.ContainsKey("csrf_token")) r.Headers["X-CSRF-Token"] = (string)t["csrf_token"]; } catch (AuthException) { throw; } catch (SetupException) { throw; } catch { }
+            r.ContentType = "application/json"; var b = Encoding.UTF8.GetBytes(body == null ? "{}" : Sys.Json.Serialize(body)); r.ContentLength = b.Length;
+            using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length);
+        }
+        HttpWebResponse resp;
+        try { resp = (HttpWebResponse)r.GetResponse(); }
+        catch (WebException e) { if (e.Response == null) throw new Exception("Sunshine tidak menjawab. Pastikan layanannya berjalan (" + e.Status + ")."); resp = (HttpWebResponse)e.Response; }
+        using (resp) using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+        {
+            int code = (int)resp.StatusCode; string text = sr.ReadToEnd();
+            if (code == 401) throw new AuthException(); if (code >= 300 && code < 400) throw new SetupException();
+            object j = null; try { j = Sys.Json.DeserializeObject(text); } catch { }
+            if (code >= 400) { var d = j as Dict; throw new Exception("Sunshine menolak: " + (d != null && d.ContainsKey("error") ? d["error"] : "kode " + code)); }
+            return j;
+        }
+    }
+    public static bool True(object j) { var d = j as Dict; return d != null && d.ContainsKey("status") && string.Equals(Convert.ToString(d["status"]), "true", StringComparison.OrdinalIgnoreCase); }
+    public static List<Dict> Arr(object j, string key)
+    { var d = j as Dict; if (d == null || !d.ContainsKey(key)) return null; var a = d[key] as IEnumerable; return a == null ? null : a.OfType<Dict>().ToList(); }
+    public static string Str(Dict d, string k) { return d.ContainsKey(k) ? Convert.ToString(d[k]) : ""; }
+
+    // Versi baru mengirim daftar permintaan; versi lama tidak (null) dan cukup PIN saja
+    public List<Dict> Pending() { try { return Arr(Call("GET", "/api/pin"), "pairings"); } catch (AuthException) { throw; } catch (SetupException) { throw; } catch { return null; } }
+    public bool Pin(string id, string pin, string name)
+    { var b = new Dict { { "pin", pin }, { "name", name } }; if (id != null) b["pairing_id"] = id; return True(Call("POST", "/api/pin", b)); }
+    public void AddApp(string name, string cmd, string dir)
+    {
+        var b = new Dict { { "name", name }, { "cmd", cmd }, { "index", -1 }, { "output", "" }, { "exclude-global-prep-cmd", false }, { "elevated", false }, { "auto-detach", true }, { "wait-all", true }, { "exit-timeout", 5 }, { "prep-cmd", new object[0] }, { "detached", new object[0] }, { "image-path", "" } };
+        if (dir != null) b["working-dir"] = dir; Call("POST", "/api/apps", b);
+    }
+    public void DeleteApp(string name, string cmd)
+    {
+        // Urutan bisa berubah, jadi cari ulang posisinya tepat sebelum menghapus
+        var apps = Arr(Call("GET", "/api/apps"), "apps") ?? new List<Dict>(); int i = apps.FindIndex(a => Str(a, "name") == name && Str(a, "cmd") == cmd);
+        if (i < 0) throw new Exception("Game itu sudah tidak ada di daftar."); Call("DELETE", "/api/apps/" + i);
+    }
+}
+
+static class HostSetup
+{
+    public const string Svc = "SunshineService";
+    public static string Dir()
+    {
+        using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Svc))
+        {
+            var v = k == null ? null : k.GetValue("ImagePath") as string;
+            if (v != null) { var d = Path.GetDirectoryName(Path.GetDirectoryName(v.Trim('"'))); if (d != null && File.Exists(Path.Combine(d, "sunshine.exe"))) return d; }
+        }
+        var p = Path.Combine(Sys.PF, "Sunshine"); return File.Exists(Path.Combine(p, "sunshine.exe")) ? p : null;
+    }
+    public static string State()
+    { try { using (var s = new ServiceController(Svc)) return s.Status == ServiceControllerStatus.Running ? "on" : "off"; } catch { return "none"; } }
+    public static void Toggle(bool on)
+    {
+        using (var s = new ServiceController(Svc))
+        {
+            if (on && s.Status != ServiceControllerStatus.Running) { s.Start(); s.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30)); }
+            if (!on && s.Status != ServiceControllerStatus.Stopped) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)); }
+        }
+    }
+    public static string MergeConf(string t)
+    {
+        var add = "";
+        if (!Regex.IsMatch(t, @"(?m)^\s*origin_web_ui_allowed\s*=")) add += "origin_web_ui_allowed = pc\r\n";
+        if (!Regex.IsMatch(t, @"(?m)^\s*upnp\s*=")) add += "upnp = disabled\r\n";
+        return add == "" ? t : t + (t != "" && !t.EndsWith("\n") ? "\r\n" : "") + add;
+    }
+    static void Tool(string exe, string args, bool must = true)
+    { var o = new StringBuilder(); int c = Sys.Run(Path.Combine(Environment.SystemDirectory, exe), args, 30000, l => o.AppendLine(l)); if (must && c != 0) throw new Exception(exe + " gagal: " + o.ToString().Trim()); }
+
+    public static void All(Action<string> log)
+    {
+        Sys.Winget("LizardByte.Sunshine", "Sunshine", "https://github.com/LizardByte/Sunshine/releases/latest", () => Dir() != null, log);
+        Sys.Winget("Tailscale.Tailscale", "Tailscale", "https://tailscale.com/download/windows", () => Sys.Tailscale != null, log);
+        Sys.TailscaleLogin(log);
+
+        log("Membatasi akses ke jaringan rumah dan Tailscale.");
+        var dir = Dir(); var conf = Path.Combine(dir, "config", "sunshine.conf"); var old = File.Exists(conf) ? File.ReadAllText(conf) : "";
+        var now = MergeConf(old);
+        if (now != old) { Directory.CreateDirectory(Path.GetDirectoryName(conf)); if (old != "" && !File.Exists(conf + ".bak-cloudgaming")) File.Copy(conf, conf + ".bak-cloudgaming"); File.WriteAllText(conf, now, new UTF8Encoding(false)); }
+        // Ganti semua aturan masuk milik sunshine.exe dengan aturan yang lebih sempit
+        var exe = Path.Combine(dir, "sunshine.exe");
+        Tool("netsh.exe", "advfirewall firewall delete rule name=all dir=in program=\"" + exe + "\"", false);
+        foreach (var pr in new[] { "tcp", "udp" })
+            Tool("netsh.exe", "advfirewall firewall add rule name=\"Sunshine\" dir=in action=allow protocol=" + pr + " program=\"" + exe + "\" remoteip=LocalSubnet,100.64.0.0/10,fd7a:115c:a1e0::/48 enable=yes");
+
+        log("Menyalakan Sunshine.");
+        Tool("sc.exe", "config " + Svc + " start= auto"); Toggle(false); Toggle(true);
+        log("Selesai. Lanjut ke menu Pairing untuk menghubungkan client.");
+    }
+
+    public static List<Item> SteamGames()
+    {
+        var res = new List<Item>(); string steam;
+        using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) steam = k == null ? null : k.GetValue("SteamPath") as string;
+        if (steam == null) return res;
+        var libs = new List<string> { steam }; var vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+        if (File.Exists(vdf)) libs.AddRange(Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value.Replace("\\\\", "\\")));
+        foreach (var l in libs)
+        {
+            var d = Path.Combine(l, "steamapps"); if (!Directory.Exists(d)) continue;
+            foreach (var f in Directory.GetFiles(d, "appmanifest_*.acf")) { var i = ParseAcf(File.ReadAllText(f)); if (i != null && !res.Any(x => (string)x.Tag == (string)i.Tag)) res.Add(i); }
+        }
+        return res.OrderBy(x => x.Title).ToList();
+    }
+    public static Item ParseAcf(string t)
+    {
+        var id = Regex.Match(t, "\"appid\"\\s+\"(\\d+)\""); var n = Regex.Match(t, "\"name\"\\s+\"([^\"]+)\"");
+        if (!id.Success || !n.Success || n.Groups[1].Value.StartsWith("Steamworks Common")) return null;
+        return new Item { Title = n.Groups[1].Value, Sub = "Steam", Tag = "steam://rungameid/" + id.Groups[1].Value };
+    }
+}
+
+class LoginForm : Form
+{
+    public TextBox U, P, P2; public CheckBox Keep;
+    public LoginForm(bool create)
+    {
+        Text = "Cloud Gaming Host"; BackColor = Ui.Bg; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = MaximizeBox = false; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
+        int y = create ? 300 : 228; ClientSize = new Size(Ui.S(420), Ui.S(y + 62));
+        Ui.Lbl(this, create ? "Buat akun Sunshine" : "Masuk ke Sunshine", 24, 18, 370, 28, 13, true);
+        Ui.Lbl(this, create ? "Akun ini melindungi PC Anda. Simpan baik-baik." : "Pakai akun yang Anda buat untuk Sunshine di PC ini.", 24, 48, 375, 22, 9, false, Ui.Muted);
+        Ui.Lbl(this, "Username", 24, 78, 200, 20); U = Ui.Box(this, 24, 98, 372);
+        Ui.Lbl(this, create ? "Password (minimal 10 karakter)" : "Password", 24, 136, 300, 20); P = Ui.Box(this, 24, 156, 372, true);
+        if (create) { Ui.Lbl(this, "Ulangi password", 24, 194, 200, 20); P2 = Ui.Box(this, 24, 214, 372, true); }
+        Keep = Ui.Check(this, "Ingat di akun Windows ini", 24, y - 38, 300, false);
+        var ok = Ui.Button(this, create ? "Buat akun" : "Masuk", 256, y, 140, () =>
+        {
+            if (U.Text.Trim() == "" || U.Text.Contains(":") || P.Text == "") { Ui.Error(this, "Isi username (tanpa titik dua) dan password."); return; }
+            if (create && P.Text.Length < 10) { Ui.Error(this, "Password minimal 10 karakter."); return; }
+            if (create && P.Text != P2.Text) { Ui.Error(this, "Kedua password tidak sama."); return; }
+            DialogResult = DialogResult.OK;
+        }, true);
+        AcceptButton = ok; Ui.Button(this, "Batal", 140, y, 106, () => DialogResult = DialogResult.Cancel);
+    }
+}
+
+class PickForm : Form
+{
+    public CheckedListBox L;
+    public PickForm(List<Item> games)
+    {
+        Text = "Game Steam di PC ini"; BackColor = Ui.Bg; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = MaximizeBox = false; StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(Ui.S(440), Ui.S(460));
+        Ui.Lbl(this, "Pilih game yang ingin dimainkan dari jauh", 20, 16, 400, 24, 11, true);
+        L = Ui.At(new CheckedListBox { BackColor = Ui.Panel, ForeColor = Ui.Text, BorderStyle = BorderStyle.None, CheckOnClick = true, Font = Ui.F(10.5f), IntegralHeight = false }, 20, 48, 400, 344);
+        foreach (var g in games) L.Items.Add(g.Title); Controls.Add(L);
+        Ui.Button(this, "Tambahkan", 280, 406, 140, () => DialogResult = DialogResult.OK, true); Ui.Button(this, "Batal", 164, 406, 106, () => DialogResult = DialogResult.Cancel);
+    }
+}
+
+class HostForm : Shell
+{
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
+    readonly Sunshine api = new Sunshine(); bool asking, busy;
+    Dot dSun, dTs; Label lSun, lTs, lIp, lGpu; TextBox log, pin, cname; Btn bSetup, bToggle, bPin; ItemList pend, paired, apps;
+    readonly string credFile = Path.Combine(Sys.DataDir, "host.dat"); readonly Timer tick = new Timer { Interval = 3000 };
+
+    public HostForm() : base("Cloud Gaming Host", "Host: tempat game")
+    {
+        LoadCred();
+        var p = Page("Status", "Status PC ini", "Host tetap aktif walaupun jendela ini ditutup, selama PC menyala.");
+        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98, 644, 176); p.Controls.Add(c);
+        dSun = Row(c, 16, "Sunshine", out lSun); dTs = Row(c, 54, "Tailscale", out lTs);
+        Ui.Lbl(c, "Alamat host", 42, 92, 120, 24, 10, false, Ui.Muted); lIp = Ui.Lbl(c, "belum ada", 170, 88, 300, 30, 14, true);
+        Ui.Button(c, "Salin alamat", 504, 86, 124, () => { if (lIp.Text.StartsWith("100.")) Clipboard.SetText(lIp.Text); });
+        Ui.Lbl(c, "Kartu grafis", 42, 134, 120, 24, 10, false, Ui.Muted); lGpu = Ui.Lbl(c, "memeriksa", 170, 134, 460, 24, 10);
+        bSetup = Ui.Button(p, "Siapkan PC ini sebagai host", 28, 290, 250, Setup, true);
+        bToggle = Ui.Button(p, "Hentikan host", 290, 290, 150, Toggle); bToggle.Enabled = false;
+        var awake = Ui.Check(p, "Cegah PC tidur selama aplikasi ini terbuka", 28, 338, 500, false);
+        awake.CheckedChanged += (s, e) => { try { SetThreadExecutionState(awake.Checked ? 0x80000001u : 0x80000000u); } catch { } };
+        log = Ui.At(new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Ui.Panel, ForeColor = Ui.Muted, Font = Ui.F(9.5f), ScrollBars = ScrollBars.Vertical }, 28, 374, 644, 200); p.Controls.Add(log);
+        log.Text = "Klik \"Siapkan PC ini sebagai host\" untuk memasang dan mengatur semuanya.";
+
+        p = Page("Pairing", "Hubungkan client", "Di laptop bermain, masukkan alamat host lalu klik Hubungkan. Ketik PIN yang muncul di sana ke sini.");
+        Ui.Lbl(p, "Permintaan masuk", 28, 100, 640, 22, 10, true);
+        pend = Ui.List(p, 28, 124, 644, 100); pend.EmptyText = "Belum ada permintaan. Daftar ini diperbarui otomatis.";
+        Ui.Lbl(p, "PIN", 28, 240, 100, 20); pin = Ui.Box(p, 28, 260, 110); pin.MaxLength = 4; pin.Font = Ui.F(14, FontStyle.Bold);
+        Ui.Lbl(p, "Nama perangkat", 152, 240, 200, 20); cname = Ui.Box(p, 152, 260, 290); cname.Font = Ui.F(14); cname.Text = "Laptop client"; cname.MaxLength = 60;
+        bPin = Ui.Button(p, "Izinkan perangkat", 456, 260, 216, ApprovePin, true);
+        Ui.Lbl(p, "Izinkan hanya perangkat milik Anda. Perangkat yang diizinkan bisa mengendalikan PC ini sepenuhnya.", 28, 306, 644, 22, 9, false, Ui.Warn);
+        Ui.Lbl(p, "Perangkat yang diizinkan", 28, 340, 400, 22, 10, true);
+        paired = Ui.List(p, 28, 364, 644, 168); paired.EmptyText = "Belum ada perangkat.";
+        Ui.Button(p, "Cabut akses", 532, 546, 140, Unpair);
+
+        p = Page("Daftar game", "Daftar game", "Game di sini akan muncul di laptop yang dipakai bermain.");
+        apps = Ui.List(p, 28, 98, 644, 430); apps.EmptyText = "Daftar belum dimuat.";
+        Ui.Button(p, "Tambah dari Steam", 28, 546, 170, AddSteam, true); Ui.Button(p, "Tambah file .exe", 210, 546, 150, AddExe); Ui.Button(p, "Hapus dari daftar", 522, 546, 150, DelApp);
+
+        AddUpdatePage();
+        tick.Tick += (s, e) => { Refresh0(); if (Current == 1) LoadPair(false); };
+        Shown += (s, e) => { Refresh0(); tick.Start(); Bg(Gpu, t => lGpu.Text = t, x => lGpu.Text = "tidak terbaca"); };
+    }
+    Dot Row(Panel c, int y, string name, out Label val)
+    { var d = Ui.At(new Dot(), 18, y + 6, 12, 12); c.Controls.Add(d); Ui.Lbl(c, name, 42, y, 120, 24, 10, false, Ui.Muted); val = Ui.Lbl(c, "memeriksa", 170, y, 460, 24, 10, true); return d; }
+    static string Gpu()
+    { using (var s = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController")) return string.Join(", ", s.Get().Cast<ManagementObject>().Select(o => Convert.ToString(o["Name"]))); }
+    void Log(string t) { Post(() => log.AppendText(Environment.NewLine + DateTime.Now.ToString("HH:mm:ss") + "  " + t)); }
+
+    bool refreshing;
+    void Refresh0()
+    {
+        if (refreshing) return; refreshing = true;
+        Bg(() => new[] { HostSetup.State(), Sys.Tailscale == null ? "none" : "ok", Sys.TailscaleIp() }, r =>
+        {
+            refreshing = false;
+            lSun.Text = r[0] == "on" ? "Berjalan, siap menerima client" : r[0] == "off" ? "Berhenti" : "Belum terpasang"; dSun.Col = r[0] == "on" ? Ui.Good : r[0] == "off" ? Ui.Warn : Ui.Bad;
+            lTs.Text = r[2] != null ? "Tersambung" : r[1] == "ok" ? "Belum login atau terputus" : "Belum terpasang"; dTs.Col = r[2] != null ? Ui.Good : r[1] == "ok" ? Ui.Warn : Ui.Bad;
+            lIp.Text = r[2] ?? "belum ada"; bToggle.Enabled = !busy && r[0] != "none"; bToggle.Text = r[0] == "on" ? "Hentikan host" : "Nyalakan host";
+        }, x => refreshing = false);
+    }
+    void Setup()
+    {
+        busy = true; bSetup.Enabled = bToggle.Enabled = false; log.Text = "Memulai penyiapan.";
+        Bg(() => { HostSetup.All(Log); return 0; }, r => { busy = false; bSetup.Enabled = true; Refresh0(); }, x => { busy = false; bSetup.Enabled = true; Log("GAGAL: " + x.Message); });
+    }
+    void Toggle()
+    {
+        bool on = bToggle.Text.StartsWith("Nyala"); if (!on && !Ui.Ask(this, "Hentikan host? Sesi bermain yang sedang berjalan akan terputus.")) return;
+        bToggle.Enabled = false; Bg(() => { HostSetup.Toggle(on); return 0; }, r => Refresh0());
+    }
+    protected override void OnPage(int i) { if (i == 1) LoadPair(true); if (i == 2) LoadApps(); }
+
+    // Panggilan API; kalau perlu login, minta akun dulu lalu ulangi
+    void Api<T>(Func<T> f, Action<T> done, bool ask = true, Action always = null)
+    {
+        Bg(f, r => { if (always != null) always(); done(r); }, x =>
+        {
+            if (always != null) always();
+            if ((x is AuthException || x is SetupException)) { if (ask && !asking && Login(x is SetupException)) Api(f, done); }
+            else if (ask) Ui.Error(this, x.Message);
+        });
+    }
+    bool Login(bool create)
+    {
+        asking = true;
+        try
+        {
+            using (var f = new LoginForm(create))
+            {
+                while (f.ShowDialog(this) == DialogResult.OK)
+                {
+                    var u = f.U.Text.Trim(); var pw = f.P.Text;
+                    try
+                    {
+                        if (create) { api.User = api.Pass = ""; if (!Sunshine.True(api.Call("POST", "/api/password", new Dict { { "currentUsername", "" }, { "currentPassword", "" }, { "newUsername", u }, { "newPassword", pw }, { "confirmNewPassword", pw } }))) throw new Exception("Akun gagal dibuat."); }
+                        api.User = u; api.Pass = pw; api.Call("GET", "/api/apps");
+                        if (f.Keep.Checked) SaveCred(); else File.Delete(credFile); return true;
+                    }
+                    catch (Exception e) { api.User = api.Pass = ""; Ui.Error(f, e.Message); }
+                }
+                return false;
+            }
+        }
+        finally { asking = false; }
+    }
+    void SaveCred() { File.WriteAllBytes(credFile, System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(api.User + "\n" + api.Pass), null, System.Security.Cryptography.DataProtectionScope.CurrentUser)); }
+    void LoadCred()
+    { try { var s = Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(credFile), null, System.Security.Cryptography.DataProtectionScope.CurrentUser)).Split(new[] { '\n' }, 2); api.User = s[0]; api.Pass = s[1]; } catch { } }
+
+    bool legacy, loadingPair;
+    void LoadPair(bool ask)
+    {
+        if (loadingPair || (!ask && api.User == "")) return; loadingPair = true;
+        Api(() => Tuple.Create(api.Pending(), Sunshine.Arr(api.Call("GET", "/api/clients/list"), "named_certs") ?? new List<Dict>()), r =>
+        {
+            legacy = r.Item1 == null; pend.EmptyText = legacy ? "Versi Sunshine ini tidak menampilkan daftar. Langsung ketik PIN dari client." : "Belum ada permintaan. Daftar ini diperbarui otomatis.";
+            pend.Fill((r.Item1 ?? new List<Dict>()).Select(d => new Item { Title = Sunshine.Str(d, "name") == "" ? "Perangkat baru" : Sunshine.Str(d, "name"), Sub = Sunshine.Str(d, "address"), Tag = Sunshine.Str(d, "id") }));
+            if (pend.Items.Count == 1) pend.SelectedIndex = 0;
+            paired.Fill(r.Item2.Select(d => new Item { Title = Sunshine.Str(d, "name"), Sub = "Diizinkan", Tag = Sunshine.Str(d, "uuid") }));
+        }, ask, () => loadingPair = false);
+    }
+    void ApprovePin()
+    {
+        var n = cname.Text.Trim(); var code = pin.Text.Trim();
+        if (!Regex.IsMatch(code, "^[0-9]{4}$")) { Ui.Error(this, "PIN harus 4 angka, sesuai yang tampil di aplikasi Client."); return; }
+        if (n == "") { Ui.Error(this, "Isi nama perangkat."); return; }
+        if (!legacy && pend.Sel == null) { Ui.Error(this, "Pilih dulu permintaan yang masuk."); return; }
+        var id = legacy ? null : (string)pend.Sel.Tag; bPin.Enabled = false;
+        Api(() => api.Pin(id, code, n), ok => { if (ok) { pin.Text = ""; LoadPair(true); MessageBox.Show(this, n + " sudah terhubung.", "Cloud Gaming"); } else Ui.Error(this, "Pairing gagal. Periksa PIN, lalu klik Hubungkan lagi di Client."); }, true, () => bPin.Enabled = true);
+    }
+    void Unpair()
+    {
+        var s = paired.Sel; if (s == null) { Ui.Error(this, "Pilih perangkat dulu."); return; }
+        if (Ui.Ask(this, "Cabut akses \"" + s.Title + "\"? Perangkat itu harus pairing ulang untuk bisa masuk lagi.")) Api(() => Sunshine.True(api.Call("POST", "/api/clients/unpair", new Dict { { "uuid", s.Tag } })), ok => { if (!ok) Ui.Error(this, "Akses gagal dicabut."); LoadPair(true); });
+    }
+    void LoadApps()
+    { Api(() => Sunshine.Arr(api.Call("GET", "/api/apps"), "apps") ?? new List<Dict>(), r => { apps.EmptyText = "Belum ada game."; apps.Fill(r.Select(d => new Item { Title = Sunshine.Str(d, "name"), Sub = Sunshine.Str(d, "cmd") == "" ? "Layar desktop" : Sunshine.Str(d, "cmd"), Tag = Sunshine.Str(d, "cmd") })); }); }
+    void AddSteam()
+    {
+        var have = apps.Items.Cast<Item>().Select(i => (string)i.Tag).ToList(); var g = HostSetup.SteamGames().Where(x => !have.Contains((string)x.Tag)).ToList();
+        if (g.Count == 0) { Ui.Error(this, "Tidak ada game Steam baru yang ditemukan di PC ini."); return; }
+        using (var f = new PickForm(g)) if (f.ShowDialog(this) == DialogResult.OK)
+            { var pick = f.L.CheckedIndices.Cast<int>().Select(i => g[i]).ToList(); Api(() => { foreach (var x in pick) api.AddApp(x.Title, (string)x.Tag, null); return 0; }, r => LoadApps()); }
+    }
+    void AddExe()
+    {
+        using (var d = new OpenFileDialog { Filter = "Program (*.exe)|*.exe", Title = "Pilih file game" }) if (d.ShowDialog(this) == DialogResult.OK)
+            { var f = d.FileName; Api(() => { api.AddApp(Path.GetFileNameWithoutExtension(f), "\"" + f + "\"", Path.GetDirectoryName(f)); return 0; }, r => LoadApps()); }
+    }
+    void DelApp()
+    {
+        var s = apps.Sel; if (s == null) { Ui.Error(this, "Pilih game dulu."); return; }
+        if (Ui.Ask(this, "Hapus \"" + s.Title + "\" dari daftar? File game tidak ikut terhapus.")) Api(() => { api.DeleteApp(s.Title, (string)s.Tag); return 0; }, r => LoadApps());
+    }
+    protected override bool CanLeave() { if (busy) Ui.Error(this, "Tunggu sampai penyiapan selesai."); return !busy; }
+}
