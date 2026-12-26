@@ -1,3 +1,7 @@
 build/
 out/
 *.exe
+*.pfx
+*.pem
+pass.txt
+SIGN_PFX_BASE64.txt

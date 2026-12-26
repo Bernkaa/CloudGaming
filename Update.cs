@@ -16,7 +16,7 @@ using Dict = System.Collections.Generic.Dictionary<string, object>;
 // Satu-satunya tempat nomor versi. build.sh membacanya untuk file dan installer.
 static class AppInfo
 {
-    public const string Version = "2.3.0";
+    public const string Version = "2.3.1";
     // Rilis diambil dari GitHub Releases repo ini. Bisa diganti lewat %APPDATA%\CloudGaming\update.json
     public const string DefaultRepo = "Bernkaa/CloudGaming";
 
@@ -24,6 +24,9 @@ static class AppInfo
     public const string ThirdParty = "Cloud Gaming tidak menyertakan program lain di dalam installer-nya. Program berikut dipasang terpisah dari sumber resminya dan tunduk pada lisensinya masing-masing:\n\n  •  Sunshine (LizardByte): GPL-3.0\n  •  Moonlight (Moonlight Game Streaming Project): GPL-3.0\n  •  Tailscale: lisensi dan ketentuan layanan Tailscale\n  •  ViGEmBus (Nefarius Software Solutions): lisensi dari pembuatnya";
     public static readonly string[][] Notes =
     {
+        new[] { "2.3.1", "26 Desember 2026",
+            "Installer dan aplikasi ditandatangani secara digital dengan nama penerbit Bernka (sertifikat buatan sendiri).",
+            "Pembaruan kini diperiksa setiap kali aplikasi dibuka, bukan sekali sehari, supaya rilis baru langsung terlihat." },
         new[] { "2.3.0", "25 Desember 2026",
             "Host: status driver controller (ViGEmBus) dan tombol unduhnya.",
             "Host: menu Diagnosis membaca log Sunshine dan menjelaskan masalah yang dikenali.",
@@ -200,7 +203,7 @@ class UpdatePage
         notes = Ui.At(new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Ui.Panel, ForeColor = Ui.Text, Font = Ui.F(10), ScrollBars = ScrollBars.Vertical }, 28, 258, 644, 316);
         notes.Text = AppInfo.NotesText().Replace("\n", "\r\n").Replace("\r\r", "\r"); p.Controls.Add(notes);
     }
-    public void Auto() { if (Updater.DueToday()) Check(false); }
+    public void Auto() { Check(false); }
     public void Check(bool manual)
     {
         if (busy) return; busy = true; bCheck.Enabled = false; state.ForeColor = Ui.Muted; state.Text = "Memeriksa versi terbaru...";

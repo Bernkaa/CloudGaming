@@ -10,10 +10,11 @@
 Repo harus publik. Untuk memakai repo lain, buat `%APPDATA%\CloudGaming\update.json` berisi `{"Repo":"pemilik/nama-repo"}`.
 Pembaruan hanya dipasang jika hash SHA-256 file cocok dengan yang dicatat GitHub.
 
-## Tanda tangan digital (opsional)
+## Tanda tangan digital "Bernka"
 
-Kalau sudah punya sertifikat code signing (.pfx), tambahkan dua secret di repo (**Settings > Secrets and variables > Actions**):
-- `SIGN_PFX_BASE64`: isi file .pfx dalam base64 (`base64 -w0 sertifikat.pfx`)
+Installer ditandatangani otomatis oleh workflow bila dua secret ini ada di repo (**Settings > Secrets and variables > Actions > New repository secret**):
+- `SIGN_PFX_BASE64`: isi file `SIGN_PFX_BASE64.txt`
 - `SIGN_PASS`: kata sandi .pfx
 
-Rilis berikutnya otomatis ditandatangani. Tanpa secret ini, installer tetap dibuat tanpa tanda tangan.
+Sertifikatnya buatan sendiri (CN=Bernka, berlaku sampai Desember 2031). File `.pfx` dan kata sandinya adalah kunci rahasia: jangan di-commit ke repo dan jangan dibagikan. Bagian publiknya ada di `Bernka.cer`.
+Tanpa secret ini, installer tetap dibuat, hanya tanpa tanda tangan.

@@ -16,9 +16,14 @@ printf '1 ICON "CloudGaming.ico"\n1 24 "build/CloudGaming.manifest"\n1 VERSIONIN
 x86_64-w64-mingw32-windres --preprocessor=gcc --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED -O res build/$n.rc build/$n.res
 mcs -nologo -nowarn:0649 -target:winexe -platform:anycpu -optimize+ -sdk:4.5 $D -win32res:build/$n.res -out:build/$n.exe \
   -r:System.Windows.Forms,System.Drawing,System.Web.Extensions,System.Core,System.Management,System.ServiceProcess,System.Security,System.IO.Compression Common.cs Host.cs Client.cs FKeys.cs Update.cs Features.cs App.cs
-# Tanda tangan digital (opsional): isi SIGN_PFX (path file .pfx) dan SIGN_PASS di environment
+# Tanda tangan digital "Bernka" (sertifikat buatan sendiri): isi SIGN_PFX (path .pfx) dan SIGN_PASS di environment.
+# Stempel waktu dicoba lebih dulu; bila server tidak terjangkau, tanda tangan dibuat tanpa stempel waktu.
 sign() { [ -n "$SIGN_PFX" ] && [ -f "$SIGN_PFX" ] || return 0
-  osslsigncode sign -pkcs12 "$SIGN_PFX" -pass "$SIGN_PASS" -n "Cloud Gaming" -i https://github.com/Bernkaa/CloudGaming -h sha256 -ts http://timestamp.digicert.com -in "$1" -out "$1.signed" && mv "$1.signed" "$1"; }
+  local o=(-pkcs12 "$SIGN_PFX" -pass "$SIGN_PASS" -n "Cloud Gaming" -i https://github.com/Bernkaa/CloudGaming -h sha256)
+  rm -f "$1.signed"
+  osslsigncode sign "${o[@]}" -ts http://timestamp.digicert.com -in "$1" -out "$1.signed" >/dev/null 2>&1 \
+    || { echo "Peringatan: stempel waktu gagal, menandatangani tanpa stempel waktu" >&2; rm -f "$1.signed"; osslsigncode sign "${o[@]}" -in "$1" -out "$1.signed" >/dev/null; }
+  mv "$1.signed" "$1"; echo "Ditandatangani: $1"; }
 [ -n "$D" ] || sign build/$n.exe
 [ -n "$D" ] || { makensis -V2 -DVER=$V installer.nsi; sign build/CloudGaming-Setup.exe; mv build/CloudGaming-Setup.exe build/CloudGaming-Setup-$V.exe
   echo "SHA-256: $(sha256sum build/CloudGaming-Setup-$V.exe | cut -d' ' -f1)" > build/sha256.txt; }

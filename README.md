@@ -12,7 +12,7 @@ Butuh Windows 10 atau 11 versi 64-bit. Untuk peran host disarankan Windows 11 de
 
 ## Cara memasang
 
-1. Unduh dan jalankan `CloudGaming-Setup.exe`. Kalau muncul **"Windows protected your PC"**, klik **More info** lalu **Run anyway** (installer belum ditandatangani secara digital).
+1. Unduh dan jalankan `CloudGaming-Setup.exe`. Kalau muncul **"Windows protected your PC"**, klik **More info** lalu **Run anyway**. Installer ditandatangani dengan nama **Bernka**, tetapi memakai sertifikat buatan sendiri, jadi Windows belum mengenalnya (lihat [Tanda tangan digital](#tanda-tangan-digital)).
 2. Pasang aplikasi yang sama di PC host dan di laptop bermain.
 3. Di PC host pilih **Jadikan host**; di laptop pilih **Bermain**.
 4. Ikuti menu **Panduan** di masing-masing komputer. Titik hijau berarti langkah sudah beres.
@@ -27,6 +27,18 @@ Pembaruan berikutnya bisa dipasang dari menu **Pembaruan** di aplikasi.
 - Tes tombol F1-F12 dan controller; Caps Lock + angka sebagai pengganti F1-F12
 - Host: diagnosis dari log Sunshine, pilihan monitor, status driver controller, riwayat sesi, notifikasi, ikon tray
 - Wake-on-LAN dan laporan masalah sekali klik
+
+## Tanda tangan digital
+
+Mulai versi 2.3.1, `CloudGaming.exe` dan installer ditandatangani dengan sertifikat **Bernka** buatan sendiri (bukan dari lembaga sertifikat). Artinya:
+
+- Di **klik kanan > Properties > Digital Signatures** tertulis **Bernka**.
+- Windows tetap menampilkan peringatan dan menyebut sertifikatnya tidak dipercaya, kecuali sertifikat `Bernka.cer` dipasang di komputer itu.
+
+Sidik jari SHA-256 sertifikat yang asli:
+`CF:81:8D:76:EF:8F:9C:7F:8D:82:E5:B7:CB:16:AA:9A:02:7A:DD:63:9A:F9:76:78:BB:6F:2D:6D:EE:B1:7E:F6`
+
+Untuk mempercayainya di komputer milik Anda sendiri, jalankan `Percayai-Bernka.ps1` sebagai Administrator. Pasang hanya kalau Anda mempercayai pemilik repo ini: komputer itu akan menerima program apa pun yang ditandatangani kunci Bernka.
 
 ## Untuk pengembang
 
