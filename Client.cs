@@ -33,7 +33,7 @@ static class Moonlight
     public static string StreamArgs(string host, string app, Quality q, Prefs p)
     {
         return string.Join(" ", new[] { "stream", host, app, "--resolution", Pick(Res, q.Res), "--fps", Pick(Fps, q.Fps), "--bitrate", (q.Mbps * 1000).ToString(), "--video-codec", Pick(Codec, q.Codec), "--display-mode", Pick(Mode, q.Mode),
-            q.Desktop ? "--absolute-mouse" : "--no-absolute-mouse", "--capture-system-keys", p.Keys ? "fullscreen" : "never", p.Overlay ? "--performance-overlay" : "--no-performance-overlay", "--no-vsync" }.Select(Sys.Q));
+            q.Desktop ? "--absolute-mouse" : "--no-absolute-mouse", q.Pacing ? "--frame-pacing" : "--no-frame-pacing", "--video-decoder", q.Hw ? "hardware" : "auto", "--capture-system-keys", p.Keys ? "fullscreen" : "never", p.Overlay ? "--performance-overlay" : "--no-performance-overlay", "--no-vsync" }.Select(Sys.Q));
     }
     public static List<string> Apps(string host)
     {
@@ -64,8 +64,9 @@ class Bars : Control
 
 class ClientForm : Shell
 {
-    readonly Prefs prefs = Prefs.Load(); TextBox host, log; Btn bWake; bool connected; ItemList games; Label lState, lPin, lPinInfo, lLag, lBit, lMl, lTs; Btn bPlay, bPair, bLoad, bQuit, bPing, bSetup; Bars bars; Dot dMl, dTs;
-    public static Color Grade(double ms) { return ms <= 40 ? Ui.Good : ms <= 100 ? Ui.Warn : Ui.Bad; }
+    readonly Prefs prefs = Prefs.Load(); TextBox host, log; Btn bWake; bool connected; ItemList games; Label lState, lPin, lPinInfo, lLag, lPath, lBit, lMl, lTs; Btn bPlay, bPair, bLoad, bQuit, bPing, bSetup; Bars bars; Dot dMl, dTs;
+    // Target realistis lewat internet: 20-30 ms
+    public static Color Grade(double ms) { return ms <= 30 ? Ui.Good : ms <= 60 ? Ui.Warn : Ui.Bad; }
 
     public ClientForm() : base("Cloud Gaming Client", "Client: tempat bermain")
     {
@@ -82,8 +83,8 @@ class ClientForm : Shell
 
         QualityPage();
 
-        p = Page("Cek lag", "Cek lag ke host", "Mengukur waktu bolak-balik ke host sebanyak 15 kali, dalam milidetik.");
-        bars = Ui.At(new Bars(), 28, 100, 644, 260); p.Controls.Add(bars); bPing = Ui.Button(p, "Mulai cek", 28, 376, 150, Ping, true); lLag = Ui.Lbl(p, "", 28, 428, 644, 120, 11);
+        p = Page("Cek lag", "Cek lag ke host", "Mengukur waktu bolak-balik ke host 15 kali. Target realistis lewat internet: 20-30 ms; di jaringan rumah: 1-5 ms.");
+        bars = Ui.At(new Bars(), 28, 100, 644, 260); p.Controls.Add(bars); bPing = Ui.Button(p, "Mulai cek", 28, 376, 150, Ping, true); lLag = Ui.Lbl(p, "", 28, 422, 644, 50, 11); lPath = Ui.Lbl(p, "", 28, 474, 644, 110, 9.5f, false, Ui.Muted);
 
         p = Page("Komponen", "Komponen", "Moonlight menampilkan gambar dan mengirim kontrol. Tailscale menghubungkan laptop ini dengan host dari jauh.");
         var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98, 644, 92); p.Controls.Add(c); dMl = Row(c, 14, "Moonlight", out lMl); dTs = Row(c, 50, "Tailscale", out lTs);
@@ -133,7 +134,7 @@ class ClientForm : Shell
         return false;
     }
     // Kualitas gambar: bawaan untuk semua game, atau profil sendiri per game
-    ComboBox cProfile, cRes, cFps, cCodec, cMode; TrackBar tbBit; CheckBox chDesk; Btn bDelProfile; Quality cur; string curGame; bool loading;
+    ComboBox cProfile, cRes, cFps, cCodec, cMode; TrackBar tbBit; CheckBox chDesk, chPace, chHw; Btn bDelProfile; Quality cur; string curGame; bool loading;
     void QualityPage()
     {
         var p = Page("Gambar dan kontrol", "Gambar dan kontrol", "Keyboard, mouse, dan controller di laptop ini langsung mengendalikan game di host.");
@@ -143,12 +144,19 @@ class ClientForm : Shell
         cCodec = Opt(p, 0, 1, "Codec video", new[] { "Otomatis", "H.264", "HEVC", "AV1" }, v => cur.Codec = v); cMode = Opt(p, 1, 1, "Tampilan", new[] { "Layar penuh", "Tanpa bingkai", "Jendela" }, v => cur.Mode = v);
         lBit = Ui.Lbl(p, "", 28, 296, 640, 22); tbBit = Ui.At(new TrackBar { Minimum = 3, Maximum = 80, TickFrequency = 10, BackColor = Ui.Bg }, 22, 318, 650, 45); p.Controls.Add(tbBit);
         tbBit.ValueChanged += (s, e) => { lBit.Text = "Bitrate: " + tbBit.Value + " Mbps. Turunkan kalau gambar patah-patah, naikkan kalau buram."; if (!loading) { Touch(); cur.Mbps = tbBit.Value; prefs.Save(); } };
-        chDesk = Ui.Check(p, "Mode mouse desktop (untuk game strategi atau mengatur Windows; matikan untuk game FPS)", 28, 368, 644, false);
+        chDesk = Ui.Check(p, "Mode mouse desktop (untuk game strategi atau mengatur Windows; matikan untuk game FPS)", 28, 364, 644, false);
         chDesk.CheckedChanged += (s, e) => { if (!loading) { Touch(); cur.Desktop = chDesk.Checked; prefs.Save(); } };
-        Chk(p, 398, "Kirim Alt+Tab dan tombol Windows ke host saat layar penuh (semua game)", prefs.Keys, v => prefs.Keys = v); Chk(p, 428, "Tampilkan statistik lag saat bermain (semua game)", prefs.Overlay, v => prefs.Overlay = v);
-        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 464, 644, 116); p.Controls.Add(c); Ui.Lbl(c, "Pintasan saat bermain (Ctrl + Alt + Shift + ...)", 18, 10, 600, 22, 10, true);
-        var sc = new[] { "Q", "Keluar dari sesi", "Z", "Lepas atau tangkap mouse", "X", "Layar penuh atau jendela", "S", "Tampilkan statistik" };
-        for (int i = 0; i < 4; i++) { Ui.Lbl(c, sc[i * 2], 18 + i * 156, 42, 150, 26, 13, true, Ui.Accent); Ui.Lbl(c, sc[i * 2 + 1], 18 + i * 156, 70, 150, 40, 9); }
+        chPace = Ui.Check(p, "Frame pacing (gerakan lebih halus, tetapi menambah jeda; matikan untuk latensi terendah)", 28, 390, 644, false);
+        chPace.CheckedChanged += (s, e) => { if (!loading) { Touch(); cur.Pacing = chPace.Checked; prefs.Save(); } };
+        chHw = Ui.Check(p, "Paksa decoder perangkat keras (lebih cepat; matikan kalau layar hitam)", 28, 416, 644, true);
+        chHw.CheckedChanged += (s, e) => { if (!loading) { Touch(); cur.Hw = chHw.Checked; prefs.Save(); } };
+        Chk(p, 442, "Kirim Alt+Tab dan tombol Windows ke host saat layar penuh (semua game)", prefs.Keys, v => prefs.Keys = v); Chk(p, 468, "Tampilkan statistik lag saat bermain (semua game)", prefs.Overlay, v => prefs.Overlay = v);
+        Ui.Button(p, "Terapkan profil Kompetitif", 28, 504, 240, () =>
+        {
+            Touch(); cur.Competitive(); prefs.Save(); LoadQ();
+            MessageBox.Show(this, "Profil Kompetitif diterapkan" + (curGame == null ? " untuk semua game" : " untuk " + curGame) + ":\n120 FPS, H.264, layar penuh, tanpa frame pacing, decoder perangkat keras, bitrate minimal 20 Mbps.\n\nKalau layar laptop hanya 60 Hz atau host tidak kuat 120 FPS, turunkan Frame per detik.", "Cloud Gaming");
+        }, true);
+        Ui.Lbl(p, "Pintasan Ctrl+Alt+Shift: Q keluar, Z lepas mouse,\nX layar penuh, S statistik.", 280, 506, 392, 40, 9, false, Ui.Muted);
         cur = prefs; LoadQ();
     }
     ComboBox Opt(Panel p, int col, int row, string t, string[] items, Action<int> set)
@@ -176,7 +184,7 @@ class ClientForm : Shell
     void LoadQ()
     {
         loading = true; cRes.SelectedIndex = Clamp(cur.Res, 3); cFps.SelectedIndex = Clamp(cur.Fps, 3); cCodec.SelectedIndex = Clamp(cur.Codec, 3); cMode.SelectedIndex = Clamp(cur.Mode, 2);
-        tbBit.Value = Math.Max(3, Math.Min(80, cur.Mbps)); lBit.Text = "Bitrate: " + tbBit.Value + " Mbps. Turunkan kalau gambar patah-patah, naikkan kalau buram."; chDesk.Checked = cur.Desktop; loading = false; MarkProfile();
+        tbBit.Value = Math.Max(3, Math.Min(80, cur.Mbps)); lBit.Text = "Bitrate: " + tbBit.Value + " Mbps. Turunkan kalau gambar patah-patah, naikkan kalau buram."; chDesk.Checked = cur.Desktop; chPace.Checked = cur.Pacing; chHw.Checked = cur.Hw; loading = false; MarkProfile();
     }
     static int Clamp(int v, int max) { return Math.Max(0, Math.Min(max, v)); }
 
@@ -306,19 +314,40 @@ class ClientForm : Shell
         if (!Ready() || !Ui.Ask(this, "Tutup game yang sedang berjalan di host? Progres yang belum disimpan bisa hilang.")) return; bQuit.Enabled = false; var h = prefs.Host;
         Bg(() => Sys.Run(Moonlight.Exe, "quit " + Sys.Q(h), 45000, l => { }), r => { bQuit.Enabled = true; State(r == 0 ? "Game di host ditutup." : "Tidak ada game yang bisa ditutup.", Ui.Muted); }, x => { bQuit.Enabled = true; State(x.Message, Ui.Bad); });
     }
+    public static string Verdict(double a)
+    {
+        return a <= 30 ? "Sesuai target 20-30 ms." : a <= 60 ? "Di atas target 20-30 ms, tetapi masih nyaman untuk kebanyakan game." : "Jauh di atas target; terasa pada game cepat.";
+    }
+    public static string PathAdvice(bool relay, double avg, NetCheck n)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(relay ? "Jalur: lewat relay" + (n != null && n.Nearest != "" ? " " + n.Nearest : "") + ", belum langsung ke host." : "Jalur: langsung ke host (tanpa relay).");
+        if (n != null) sb.Append("\nLaptop ini: " + n.NatText + (n.NearestMs != null ? ", " + n.NearestMs.Value.ToString("0") + " ms ke relay terdekat" : "") + ".");
+        if (relay)
+        {
+            if (n != null && n.NearestMs != null && avg > n.NearestMs.Value) sb.Append(" Sisanya (sekitar " + (avg - n.NearestMs.Value).ToString("0") + " ms) dari relay ke host.");
+            sb.Append("\nCara terbaik menurunkan lag: buat jalur langsung lewat router PC host (aplikasi host, menu Latensi).");
+            if (n != null && n.HardNat) sb.Append(" NAT laptop ini juga ketat; coba jaringan lain atau aktifkan UPnP di routernya.");
+        }
+        else if (avg > 30) sb.Append("\nJalur sudah langsung, jadi sisa lag berasal dari jaringan internet kedua sisi. Kabel LAN dan fiber membantu; Wi-Fi atau jaringan seluler menambah lag.");
+        return sb.ToString();
+    }
     public static double? ParsePong(string l) { var m = Regex.Match(l, @" in (\d+(?:\.\d+)?)ms"); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : (double?)null; }
     void Ping()
     {
         SaveHost(); bool ts = !prefs.Home && Sys.Tailscale != null && prefs.Host.StartsWith("100.");
         if (!Sys.ValidHost(prefs.Host)) { Ui.Error(this, "Isi alamat host di menu Main dulu."); return; }
-        bars.V.Clear(); bars.Invalidate(); bPing.Enabled = false; lLag.ForeColor = Ui.Muted; lLag.Text = "Mengukur..."; var h = prefs.Host; bool relay = false;
+        bars.V.Clear(); bars.Invalidate(); bPing.Enabled = false; lLag.ForeColor = Ui.Muted; lLag.Text = "Mengukur..."; lPath.Text = ""; var h = prefs.Host; bool relay = false;
         Action<double> add = v => Post(() => { bars.V.Add(v); bars.Invalidate(); });
         // Lewat Tailscale pakai ping Tailscale (bisa menunjukkan relay); selain itu ping biasa
         Bg(() => ts ? Sys.Run(Sys.Tailscale, "ping --until-direct=false -c 15 " + Sys.Q(h), 120000, l => { var v = ParsePong(l); if (v != null) { relay = l.Contains("DERP"); add(v.Value); } }) : Net.Ping(h, 15, add).Count, r =>
         {
             bPing.Enabled = true; if (bars.V.Count == 0) { lLag.ForeColor = Ui.Bad; lLag.Text = (ts ? "Tidak ada balasan. Pastikan host menyala dan Tailscale aktif di kedua sisi." : "Tidak ada balasan. Pastikan host menyala dan berada di jaringan yang sama. Firewall Windows di host juga bisa menolak ping."); return; }
-            double a = bars.V.Average(); lLag.ForeColor = Grade(a); lLag.Text = "Rata-rata " + a.ToString("0") + " ms. " + (a <= 40 ? "Nyaman untuk hampir semua game." : a <= 100 ? "Cukup untuk RPG dan strategi, berat untuk FPS kompetitif." : "Hanya cocok untuk game santai.")
-                + "\n" + (!ts ? "Diukur dengan ping biasa." : relay ? "Koneksi masih lewat relay, jadi lag lebih tinggi dari seharusnya. Coba jaringan lain." : "Koneksi langsung ke host.");
+            double a = bars.V.Average(), lo = bars.V.Min(), jit = bars.V.Max() - lo; lLag.ForeColor = Grade(a);
+            lLag.Text = "Rata-rata " + a.ToString("0") + " ms (terendah " + lo.ToString("0") + ", naik-turun " + jit.ToString("0") + " ms). " + Verdict(a);
+            if (!ts) { lPath.Text = "Diukur dengan ping biasa di jaringan yang sama."; return; }
+            lPath.Text = relay ? "Jalur: lewat relay Tailscale. Memeriksa jaringan laptop ini..." : "Jalur: langsung ke host (tanpa relay). Memeriksa jaringan laptop ini...";
+            Bg(() => NetCheck.Run(), n => lPath.Text = PathAdvice(relay, a, n), x => lPath.Text = relay ? "Jalur: lewat relay. Buka menu Latensi di aplikasi host untuk membuat jalur langsung." : "Jalur: langsung ke host.");
         }, x => { bPing.Enabled = true; lLag.ForeColor = Ui.Bad; lLag.Text = x.Message; });
     }
     protected override bool CanLeave() { if (!bSetup.Enabled) Ui.Error(this, "Tunggu sampai penyiapan selesai."); return bSetup.Enabled; }

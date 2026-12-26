@@ -22,9 +22,57 @@ using Dict = System.Collections.Generic.Dictionary<string, object>;
 // Setelan kualitas; dipakai sebagai default dan per game
 class Quality
 {
-    public int Res = 1, Fps = 1, Mbps = 15, Codec, Mode; public bool Desktop;
+    public int Res = 1, Fps = 1, Mbps = 15, Codec, Mode; public bool Desktop, Pacing, Hw = true;
     public Quality Copy() { return (Quality)MemberwiseClone(); }
-    public void From(Quality q) { Res = q.Res; Fps = q.Fps; Mbps = q.Mbps; Codec = q.Codec; Mode = q.Mode; Desktop = q.Desktop; }
+    public void From(Quality q) { Res = q.Res; Fps = q.Fps; Mbps = q.Mbps; Codec = q.Codec; Mode = q.Mode; Desktop = q.Desktop; Pacing = q.Pacing; Hw = q.Hw; }
+    // Profil Kompetitif: buffer sesedikit mungkin
+    public void Competitive() { Fps = 3; Codec = 1; Mode = 0; Pacing = false; Hw = true; Mbps = Math.Max(Mbps, 20); }
+}
+
+// Hasil "tailscale netcheck": jenis NAT dan jarak ke relay
+class NetCheck
+{
+    public bool Udp, HardNat, HasV6; public string PortMap = "", PublicIp = "", Nearest = ""; public double? Sin, NearestMs;
+    public static NetCheck Parse(string t)
+    {
+        var n = new NetCheck();
+        n.Udp = Regex.IsMatch(t, @"(?m)^\s*\*\s*UDP:\s*true");
+        n.HardNat = Regex.IsMatch(t, @"(?m)^\s*\*\s*MappingVariesByDestIP:\s*true");
+        n.HasV6 = Regex.IsMatch(t, @"(?m)^\s*\*\s*IPv6:\s*yes");
+        var m = Regex.Match(t, @"(?m)^\s*\*\s*PortMapping:[ \t]*(.*)$"); if (m.Success) n.PortMap = m.Groups[1].Value.Trim();
+        m = Regex.Match(t, @"(?m)^\s*\*\s*IPv4:\s*yes,\s*([0-9.]+)"); if (m.Success) n.PublicIp = m.Groups[1].Value;
+        m = Regex.Match(t, @"(?m)^\s*\*\s*Nearest DERP:\s*(.+)$"); if (m.Success) n.Nearest = m.Groups[1].Value.Trim();
+        foreach (Match r in Regex.Matches(t, @"(?m)^\s*-\s*(\w+):\s*([0-9.]+)ms\s*\(([^)]*)\)"))
+        {
+            var ms = double.Parse(r.Groups[2].Value, CultureInfo.InvariantCulture);
+            if (r.Groups[1].Value == "sin") n.Sin = ms;
+            if (r.Groups[3].Value == n.Nearest && n.NearestMs == null) n.NearestMs = ms;
+        }
+        return n;
+    }
+    public static NetCheck Run()
+    {
+        if (Sys.Tailscale == null) return null;
+        var o = Sys.Out(Sys.Tailscale, "netcheck", 60000, true); return o.Contains("Report:") ? Parse(o) : null;
+    }
+    public string NatText { get { return !Udp ? "UDP diblokir" : HardNat ? "NAT ketat (port berubah-ubah)" : "NAT bersahabat"; } }
+}
+
+static class Conf
+{
+    // Ubah atau hapus beberapa kunci di sunshine.conf sekaligus; nilai null berarti hapus
+    public static string Set(string t, IDictionary<string, string> kv)
+    {
+        foreach (var k in kv) t = Regex.Replace(t, @"(?m)^\s*" + Regex.Escape(k.Key) + @"\s*=.*(\r?\n|$)", "");
+        foreach (var k in kv.Where(x => x.Value != null)) t += (t != "" && !t.EndsWith("\n") ? "\r\n" : "") + k.Key + " = " + k.Value + "\r\n";
+        return t;
+    }
+    public static readonly Dictionary<string, string> LowLatency = new Dictionary<string, string>
+    {
+        { "nvenc_preset", "1" }, { "nvenc_twopass", "disabled" },
+        { "amd_usage", "ultralowlatency" }, { "amd_quality", "speed" }, { "amd_preanalysis", "disabled" },
+        { "qsv_preset", "veryfast" },
+    };
 }
 
 class Display { public string Id, Name, Friendly; public bool Primary; public int W, H; }

@@ -16,7 +16,7 @@ using Dict = System.Collections.Generic.Dictionary<string, object>;
 // Satu-satunya tempat nomor versi. build.sh membacanya untuk file dan installer.
 static class AppInfo
 {
-    public const string Version = "2.3.1";
+    public const string Version = "2.4.0";
     // Rilis diambil dari GitHub Releases repo ini. Bisa diganti lewat %APPDATA%\CloudGaming\update.json
     public const string DefaultRepo = "Bernkaa/CloudGaming";
 
@@ -24,6 +24,11 @@ static class AppInfo
     public const string ThirdParty = "Cloud Gaming tidak menyertakan program lain di dalam installer-nya. Program berikut dipasang terpisah dari sumber resminya dan tunduk pada lisensinya masing-masing:\n\n  •  Sunshine (LizardByte): GPL-3.0\n  •  Moonlight (Moonlight Game Streaming Project): GPL-3.0\n  •  Tailscale: lisensi dan ketentuan layanan Tailscale\n  •  ViGEmBus (Nefarius Software Solutions): lisensi dari pembuatnya";
     public static readonly string[][] Notes =
     {
+        new[] { "2.4.0", "26 Desember 2026",
+            "Host: menu Latensi dengan encoder latensi rendah (Nvidia P1, AMD ultra low latency, Intel veryfast).",
+            "Host: pemeriksaan jalur jaringan (jenis NAT, pembuka port, relay) beserta langkah membuat jalur langsung.",
+            "Bermain: profil Kompetitif, pilihan frame pacing, dan decoder perangkat keras.",
+            "Bermain: Cek lag menunjukkan jalur (langsung atau relay), naik-turun lag, dan sisi yang paling lambat, dengan target 20-30 ms." },
         new[] { "2.3.1", "26 Desember 2026",
             "Installer dan aplikasi ditandatangani secara digital dengan nama penerbit Bernka (sertifikat buatan sendiri).",
             "Pembaruan kini diperiksa setiap kali aplikasi dibuka, bukan sekali sehari, supaya rilis baru langsung terlihat." },

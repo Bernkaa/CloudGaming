@@ -128,6 +128,13 @@ static class HostSetup
         var conf = Conf; var old = File.Exists(conf) ? File.ReadAllText(conf) : ""; File.WriteAllText(conf, SetOutputText(old, id), new UTF8Encoding(false));
         Toggle(false); Toggle(true);
     }
+    public static bool LowLatencyOn() { try { var t = File.ReadAllText(Conf); return global::Conf.LowLatency.All(k => Regex.IsMatch(t, @"(?m)^\s*" + k.Key + @"\s*=\s*" + Regex.Escape(k.Value) + @"\s*$")); } catch { return false; } }
+    public static void SetLowLatency(bool on)
+    {
+        var kv = global::Conf.LowLatency.ToDictionary(k => k.Key, k => on ? k.Value : null);
+        var f = Conf; var old = File.Exists(f) ? File.ReadAllText(f) : ""; File.WriteAllText(f, global::Conf.Set(old, kv), new UTF8Encoding(false));
+        Toggle(false); Toggle(true);
+    }
     public static string MergeConf(string t)
     {
         var add = "";
@@ -266,6 +273,7 @@ class HostForm : Shell
         Ui.Button(p, "Tambah dari Steam", 28, 546, 170, AddSteam, true); Ui.Button(p, "Tambah file .exe", 210, 546, 150, AddExe); Ui.Button(p, "Hapus dari daftar", 522, 546, 150, DelApp);
 
         DiagPage();
+        NetPage();
         HistoryPage();
         GuidePage();
         AddUpdatePage();
@@ -275,7 +283,7 @@ class HostForm : Shell
         {
             Refresh0(); tick.Start(); Bg(Gpu, t => lGpu.Text = t, x => lGpu.Text = "tidak terbaca"); Watch();
             if (startHidden) BeginInvoke(new Action(Hide));
-            else if (!hp.Guided) { hp.Guided = true; SaveHp(); Go(5); }
+            else if (!hp.Guided) { hp.Guided = true; SaveHp(); Go(6); }
         };
     }
     Dot Row(Panel c, int y, string name, out Label val)
@@ -310,7 +318,8 @@ class HostForm : Shell
         bool on = bToggle.Text.StartsWith("Nyala"); if (!on && !Ui.Ask(this, "Hentikan host? Sesi bermain yang sedang berjalan akan terputus.")) return;
         bToggle.Enabled = false; Bg(() => { HostSetup.Toggle(on); return 0; }, r => Refresh0());
     }
-    protected override void OnPage(int i) { if (i == 1) LoadPair(true); if (i == 2) LoadApps(); if (i == 3) LoadDiag(); if (i == 4) LoadHistory(); if (i == 5) guide.Refresh(this); }
+    protected override void OnPage(int i) { if (i == 1) LoadPair(true); if (i == 2) LoadApps(); if (i == 3) LoadDiag(); if (i == 4) LoadLow(); if (i == 5) LoadHistory(); if (i == 6) guide.Refresh(this); }
+    void LoadLow() { Bg(() => HostSetup.LowLatencyOn(), on => { lowLoading = true; chLow.Checked = on; lowLoading = false; }); }
 
     // Panggilan API; kalau perlu login, minta akun dulu lalu ulangi
     void Api<T>(Func<T> f, Action<T> done, bool ask = true, Action always = null)
@@ -413,8 +422,8 @@ class HostForm : Shell
         c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 458, 644, 56); p.Controls.Add(c);
         Ui.Lbl(c, "Alamat MAC", 18, 16, 150, 24, 10, false, Ui.Muted); lMac = Ui.Lbl(c, Net.Mac() ?? "tidak terbaca", 170, 14, 300, 28, 12, true);
         Ui.Button(c, "Salin", 484, 10, 144, () => { if (Net.Mac() != null) Clipboard.SetText(Net.Mac()); });
-        Ui.Lbl(p, "Alamat MAC diisi di laptop untuk tombol Nyalakan host (Wake-on-LAN, hanya di jaringan yang sama).", 28, 520, 644, 20, 9, false, Ui.Muted);
         Ui.Button(p, "Buat laporan masalah", 28, 548, 200, MakeReport);
+        Ui.Button(p, "Latensi dan jaringan", 240, 548, 200, () => Go(netIndex), true);
     }
     void LoadDiag()
     {
@@ -458,6 +467,49 @@ class HostForm : Shell
         Bg(() => Report.Make("Host", info, files), f => { MessageBox.Show(this, "Laporan disimpan di Desktop:\n" + f + "\n\nIsinya log dan pengaturan Sunshine, tanpa kata sandi, sertifikat, atau daftar perangkat. Periksa dulu sebelum dibagikan.", "Cloud Gaming"); Report.Show(f); });
     }
 
+    // ---------- Latensi dan jaringan ----------
+    int netIndex; CheckBox chLow; Label lNat, lNatTip; bool lowLoading;
+    void NetPage()
+    {
+        netIndex = 4;
+        var p = Page("Latensi", "Latensi dan jaringan", "Target realistis lewat internet: 20-30 ms. Dua hal di PC ini paling berpengaruh: encoder dan jalur jaringan.");
+        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98, 644, 150); p.Controls.Add(c);
+        Ui.Lbl(c, "Encoder latensi rendah", 18, 12, 600, 24, 10.5f, true);
+        Ui.Lbl(c, "Mengatur Sunshine ke preset tercepat (Nvidia P1 satu tahap, AMD ultra low latency, Intel veryfast). Waktu encode turun beberapa milidetik; kualitas gambar sedikit turun pada bitrate yang sama.", 18, 40, 608, 60, 9.5f, false, Ui.Muted);
+        chLow = Ui.Check(c, "Aktifkan encoder latensi rendah (Sunshine dinyalakan ulang)", 18, 108, 600, false);
+        chLow.CheckedChanged += (s, e) =>
+        {
+            if (lowLoading) return; bool on = chLow.Checked;
+            if (!Ui.Ask(this, "Sunshine akan dinyalakan ulang. Sesi bermain yang sedang berjalan akan terputus. Lanjutkan?")) { lowLoading = true; chLow.Checked = !on; lowLoading = false; return; }
+            Bg(() => { HostSetup.SetLowLatency(on); return 0; }, x => { }, x => { Ui.Error(this, x.Message); lowLoading = true; chLow.Checked = !on; lowLoading = false; });
+        };
+        c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 260, 644, 270); p.Controls.Add(c);
+        Ui.Lbl(c, "Jalur jaringan PC ini", 18, 12, 400, 24, 10.5f, true); Ui.Button(c, "Periksa", 508, 8, 120, LoadNet, true);
+        lNat = Ui.Lbl(c, "Klik Periksa untuk menguji jaringan lewat Tailscale.", 18, 46, 608, 66, 10);
+        lNatTip = Ui.Lbl(c, "", 18, 116, 608, 146, 9.5f, false, Ui.Muted);
+    }
+    void LoadNet()
+    {
+        if (hp.Home) { lNat.Text = "Mode jaringan rumah: Tailscale tidak dipakai, jadi tidak ada relay. Lag ditentukan Wi-Fi atau LAN rumah (biasanya 1-5 ms)."; lNatTip.Text = ""; return; }
+        lNat.Text = "Memeriksa... (sekitar 10 detik)"; lNatTip.Text = ""; var ip = Net.LocalIp() ?? "IP lokal PC ini";
+        Bg(() => NetCheck.Run(), n =>
+        {
+            if (n == null) { lNat.Text = "Tailscale belum terpasang atau belum tersambung."; return; }
+            lNat.ForeColor = n.HardNat || !n.Udp ? Ui.Warn : Ui.Good;
+            lNat.Text = "NAT: " + n.NatText + "   |   Pembuka port otomatis: " + (n.PortMap == "" ? "tidak ada" : n.PortMap) + "\nIP publik: " + n.PublicIp + "   |   Relay terdekat: " + n.Nearest + (n.NearestMs != null ? " (" + n.NearestMs.Value.ToString("0") + " ms)" : "");
+            lNatTip.Text = HostTips(n, ip);
+        }, x => { lNat.Text = "Gagal memeriksa: " + x.Message; });
+    }
+    public static string HostTips(NetCheck n, string ip)
+    {
+        if (!n.Udp) return "UDP diblokir di jaringan ini, jadi koneksi selalu lewat relay. Periksa firewall router atau minta provider membuka UDP.";
+        if (!n.HardNat || n.PortMap != "") return "Jaringan PC ini mendukung koneksi langsung. Kalau laptop masih lewat relay, penghalangnya kemungkinan di jaringan laptop.";
+        return "NAT di jaringan PC ini ketat, jadi laptop terpaksa lewat relay" + (n.Nearest == "" ? "" : " " + n.Nearest) + ". Cara membuat jalur langsung:\n"
+            + "1. Aktifkan UPnP di router (biasanya 192.168.1.1, menu Advanced atau NAT), lalu klik Periksa lagi.\n"
+            + "2. Atau buat port forwarding UDP 41641 ke " + ip + " (kunci IP itu lewat DHCP reservation).\n"
+            + "3. Kalau WAN IP di halaman router berbeda dari " + n.PublicIp + ", provider memakai CGNAT: minta IP publik ke provider.";
+    }
+
     // ---------- Riwayat sesi ----------
     ItemList hist;
     void HistoryPage()
@@ -485,13 +537,13 @@ class HostForm : Shell
             watching = false; bool first = lastSeen == DateTime.MinValue; sessions = r.Item1;
             var fresh = sessions.Where(x => x.Start > lastSeen).OrderBy(x => x.Start).ToList();
             if (sessions.Count > 0) lastSeen = sessions.Max(x => x.Start);
-            if (!first) foreach (var x in fresh) Notify("Perangkat tersambung", (x.From == "" ? "Sebuah perangkat" : x.From) + " mulai bermain" + (x.App == "" ? "." : " " + x.App + "."), 4);
+            if (!first) foreach (var x in fresh) Notify("Perangkat tersambung", (x.From == "" ? "Sebuah perangkat" : x.From) + " mulai bermain" + (x.App == "" ? "." : " " + x.App + "."), 5);
             if (r.Item2 != null) foreach (var d in r.Item2)
             {
                 var id = Sunshine.Str(d, "id"); if (id == "" || !seenPair.Add(id)) continue;
                 Notify("Permintaan pairing baru", (Sunshine.Str(d, "name") == "" ? "Perangkat baru" : Sunshine.Str(d, "name")) + " ingin terhubung. Klik untuk membuka.", 1);
             }
-            if (Current == 4) LoadHistory();
+            if (Current == 5) LoadHistory();
         }, x => watching = false);
     }
     int notifyPage;
@@ -520,6 +572,7 @@ class HostForm : Shell
         guide.Add("Buat akun Sunshine dan tambah game", "Buka Daftar game; aplikasi akan meminta akun lalu menampilkan daftar.", () => api.User == "" ? (bool?)false : (Sunshine.Arr(api.Call("GET", "/api/apps"), "apps") ?? new List<Dict>()).Count > 2, "Daftar game", () => Go(2));
         guide.Add("Pasang driver controller", "ViGEmBus, supaya joystick dari laptop terbaca. Restart PC setelahnya.", () => HostSetup.Vigem(), "Unduh", () => Sys.Open("https://github.com/nefarius/ViGEmBus/releases/latest"));
         guide.Add("Izinkan laptop bermain", "Di laptop klik Hubungkan, lalu ketik PIN-nya di menu Pairing.", () => api.User == "" ? (bool?)false : (Sunshine.Arr(api.Call("GET", "/api/clients/list"), "named_certs") ?? new List<Dict>()).Count > 0, "Pairing", () => Go(1));
+        guide.Add("Buat jalur langsung (opsional)", "Supaya laptop tidak lewat relay dan lag mendekati 20-30 ms.", () => null, "Latensi", () => Go(4));
         guide.Add("Pilih monitor (kalau lebih dari satu)", "Supaya gambar dan keyboard tidak masuk ke monitor yang salah.", () => LogScan.Displays(LogScan.Read(HostSetup.LogFile)).Count <= 1 ? (bool?)true : HostSetup.GetOutput() != null ? (bool?)true : null, "Diagnosis", () => Go(3));
         Ui.Button(p, "Periksa ulang", 28, 528, 150, () => guide.Refresh(this), true);
     }
