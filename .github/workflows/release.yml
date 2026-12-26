@@ -55,3 +55,13 @@ jobs:
           if ! grep -q '[^[:space:]]' notes.md && [ -f "release-notes/notes-$V.md" ]; then cp "release-notes/notes-$V.md" notes.md; fi
           { cat notes.md; echo; cat build/sha256.txt; } > final.md
           gh release edit "$TAG" --notes-file final.md
+
+      - name: Hapus rilis lama
+        # Hanya versi terbaru yang bisa diunduh. Tag versi lama tetap ada.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r t; do
+            if [ "$t" != "$TAG" ]; then echo "Menghapus rilis $t"; gh release delete "$t" --yes; fi
+          done
