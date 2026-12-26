@@ -36,7 +36,7 @@ Mulai versi 2.3.1, `CloudGaming.exe` dan installer ditandatangani dengan sertifi
 - Windows tetap menampilkan peringatan dan menyebut sertifikatnya tidak dipercaya, kecuali sertifikat `Bernka.cer` dipasang di komputer itu.
 
 Sidik jari SHA-256 sertifikat yang asli:
-`CF:81:8D:76:EF:8F:9C:7F:8D:82:E5:B7:CB:16:AA:9A:02:7A:DD:63:9A:F9:76:78:BB:6F:2D:6D:EE:B1:7E:F6`
+`D5:53:F7:F6:27:F9:D7:76:C4:42:87:39:A8:3B:67:40:91:33:4D:33:1D:9B:AA:1A:3B:17:15:4A:89:3D:C5:42`
 
 Untuk mempercayainya di komputer milik Anda sendiri, jalankan `Percayai-Bernka.ps1` sebagai Administrator. Pasang hanya kalau Anda mempercayai pemilik repo ini: komputer itu akan menerima program apa pun yang ditandatangani kunci Bernka.
 

@@ -2,7 +2,7 @@
 # Jalankan di PowerShell sebagai Administrator, dari folder yang berisi Bernka.cer.
 # Pasang hanya di komputer milik Anda sendiri dan hanya bila Anda mempercayai penerbitnya.
 $ErrorActionPreference = 'Stop'
-$expected = 'CF818D76EF8F9C7F8D82E5B7CB16AA9A027ADD639AF97678BB6F2D6DEEB17EF6'
+$expected = 'D553F7F627F9D776C4428739A83B674091334D331D9BAA1A3B17154A893DC542'
 $file = Join-Path $PSScriptRoot 'Bernka.cer'
 if (-not (Test-Path $file)) { throw "Bernka.cer tidak ditemukan di $PSScriptRoot" }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
