@@ -73,7 +73,7 @@ Section
   SetRegView 64
   WriteRegStr HKLM "${REG}" DisplayName "${APP}"
   WriteRegStr HKLM "${REG}" DisplayVersion "${VER}"
-  WriteRegStr HKLM "${REG}" Publisher "Alvian"
+  WriteRegStr HKLM "${REG}" Publisher "Bernka"
   WriteRegStr HKLM "${REG}" DisplayIcon "$INSTDIR\CloudGaming.ico"
   WriteRegStr HKLM "${REG}" UninstallString '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "${REG}" NoModify 1

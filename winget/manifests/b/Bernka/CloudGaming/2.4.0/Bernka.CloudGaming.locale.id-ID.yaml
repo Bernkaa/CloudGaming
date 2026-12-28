@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
+
+PackageIdentifier: Bernka.CloudGaming
+PackageVersion: 2.4.0
+PackageLocale: id-ID
+ShortDescription: Main game dari PC Anda sendiri di laptop lain, dengan Host dan Client dalam satu aplikasi.
+Description: |-
+  Cloud Gaming menyiapkan dan mengatur streaming game antara dua PC Windows milik Anda. Satu PC menjalankan game (host), PC lainnya menampilkan gambar dan mengirim input keyboard, mouse, dan controller (client).
+  Aplikasi ini memerlukan program lain yang tidak termasuk di dalam paket: Sunshine di host, Moonlight di client, dan Tailscale bila ingin bermain dari luar rumah. Aplikasi dapat memasangnya lewat winget atas permintaan Anda.
+  Tidak menyertakan game, langganan, atau server.
+ManifestType: locale
+ManifestVersion: 1.10.0

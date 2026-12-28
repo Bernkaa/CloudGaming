@@ -1,0 +1,26 @@
+# Menerbitkan di winget
+
+Berkas pengajuan ada di `manifests/b/Bernka/CloudGaming/<versi>`. Workflow **Uji winget** memeriksanya, lalu memasang dan menghapus aplikasinya di Windows.
+
+## Pengajuan pertama
+
+Di PC Windows, buka PowerShell:
+
+```powershell
+winget install Microsoft.WingetCreate
+Invoke-WebRequest https://github.com/Bernkaa/CloudGaming/archive/refs/heads/main.zip -OutFile "$env:TEMP\cg.zip"
+Expand-Archive "$env:TEMP\cg.zip" "$env:TEMP\cg" -Force
+wingetcreate submit "$env:TEMP\cg\CloudGaming-main\winget\manifests\b\Bernka\CloudGaming\2.4.0"
+```
+
+Browser terbuka untuk masuk ke GitHub. Setelah itu pull request dibuat otomatis di `microsoft/winget-pkgs`. Bila bot Microsoft meminta persetujuan CLA, baca isinya dan balas di pull request sesuai petunjuknya.
+
+## Versi berikutnya
+
+Setelah rilis GitHub terbit dan installernya terlampir:
+
+```powershell
+wingetcreate update Bernka.CloudGaming --version 2.5.0 --urls https://github.com/Bernkaa/CloudGaming/releases/download/v2.5.0/CloudGaming-Setup-2.5.0.exe --submit
+```
+
+Workflow rilis menyimpan satu versi sebelumnya, supaya pemasangan lewat winget tetap jalan sampai versi baru disetujui. Jangan terbitkan dua versi berturut-turut sebelum winget diperbarui, dan jangan mengganti file installer yang sudah diajukan karena hash-nya harus tetap sama.

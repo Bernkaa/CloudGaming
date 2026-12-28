@@ -1,0 +1,31 @@
+# Memeriksa berkas winget dan memasang aplikasinya lewat winget di Windows asli. Pengajuan ke winget-pkgs dilakukan pemilik.
+name: Uji winget
+on:
+  push:
+    branches: [main]
+    paths: ['winget/manifests/**', '.github/workflows/winget.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  uji:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          trap { Write-Host "::error title=winget::$_"; exit 1 }
+          $k = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudGaming'; $e = "$env:ProgramFiles\Cloud Gaming\CloudGaming.exe"
+          $m = Get-ChildItem winget\manifests\b\Bernka\CloudGaming -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+          $wv = winget --version; winget settings --enable LocalManifestFiles | Out-Null
+          $o = winget validate --manifest $m.FullName 2>&1 | Out-String; Write-Host $o; if ($LASTEXITCODE) { throw "validate: $o" }
+          $s = winget search --id Bernka.CloudGaming --exact --source winget --accept-source-agreements 2>&1 | Out-String; Write-Host "Katalog: $s"; $ada = $s -match 'Bernka\.CloudGaming'
+          $o = winget install --manifest $m.FullName --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-String; Write-Host $o; if ($LASTEXITCODE) { throw "install ($LASTEXITCODE): $o" }
+          if (-not (Test-Path $e)) { throw 'Aplikasi tidak terpasang' }; if (Get-Process CloudGaming -ErrorAction SilentlyContinue) { throw 'Aplikasi terbuka sendiri saat pemasangan senyap' }
+          $r = Get-ItemProperty $k; if ($r.DisplayVersion -ne $m.Name) { throw "Versi terdaftar: $($r.DisplayVersion)" }
+          $y = Get-Content "$($m.FullName)\Bernka.CloudGaming.installer.yaml" -Raw; if ($y -notmatch "(?m)^  Publisher: $([regex]::Escape($r.Publisher))\s*$") { throw "Penerbit terdaftar berbeda: $($r.Publisher)" }
+          $o = winget uninstall --manifest $m.FullName --silent --disable-interactivity 2>&1 | Out-String; Write-Host $o; if ($LASTEXITCODE) { throw "uninstall ($LASTEXITCODE): $o" }
+          Start-Sleep 5; if ((Test-Path $e) -or (Test-Path $k)) { throw 'Tersisa setelah dihapus' }
+          Write-Host "::notice title=winget $wv::$($m.Name): valid, terpasang senyap, dan terhapus: LULUS. Sudah ada di katalog: $ada"
+          exit 0

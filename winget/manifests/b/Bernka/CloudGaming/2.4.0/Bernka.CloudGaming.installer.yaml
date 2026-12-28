@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: Bernka.CloudGaming
+PackageVersion: 2.4.0
+MinimumOSVersion: 10.0.10240.0
+InstallerType: nullsoft
+Scope: machine
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+ElevationRequirement: elevatesSelf
+ReleaseDate: 2026-12-26
+AppsAndFeaturesEntries:
+- DisplayName: Cloud Gaming
+  Publisher: Alvian
+  ProductCode: CloudGaming
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Bernkaa/CloudGaming/releases/download/v2.4.0/CloudGaming-Setup-2.4.0.exe
+  InstallerSha256: 9C31EF5E7870607693FC9C899ABB91B5BC4FEBBFC12F772E5C30C29AEC93807C
+ManifestType: installer
+ManifestVersion: 1.10.0

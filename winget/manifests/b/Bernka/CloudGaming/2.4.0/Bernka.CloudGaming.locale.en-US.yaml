@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: Bernka.CloudGaming
+PackageVersion: 2.4.0
+PackageLocale: en-US
+Publisher: Bernka
+PublisherUrl: https://github.com/Bernkaa
+PublisherSupportUrl: https://github.com/Bernkaa/CloudGaming/issues
+PrivacyUrl: https://github.com/Bernkaa/CloudGaming/blob/main/PRIVACY.md
+Author: Alvian William Yudhistira
+PackageName: Cloud Gaming
+PackageUrl: https://github.com/Bernkaa/CloudGaming
+License: MIT
+LicenseUrl: https://github.com/Bernkaa/CloudGaming/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Alvian William Yudhistira
+ShortDescription: Play games from your own PC on another Windows PC, with host and client in one app.
+Description: |-
+  Cloud Gaming sets up and controls game streaming between two of your own Windows PCs. One PC runs the games (host) and the other shows the picture and sends keyboard, mouse, and controller input (client).
+  It relies on separate programs that are not included in this package: Sunshine on the host, Moonlight on the client, and optionally Tailscale to play from outside your home network. The app can install them through winget when you ask it to.
+  The user interface is in Indonesian. No games, subscription, or server are included.
+Tags:
+- game-streaming
+- moonlight
+- remote-play
+- sunshine
+- tailscale
+ReleaseNotesUrl: https://github.com/Bernkaa/CloudGaming/releases/tag/v2.4.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
