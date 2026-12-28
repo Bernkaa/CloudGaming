@@ -55,3 +55,7 @@ Build di Linux (Ubuntu): `apt install mono-complete nsis binutils-mingw-w64-x86-
 ## Lisensi
 
 MIT, lihat `LICENSE`. Sunshine dan Moonlight (GPL-3.0), Tailscale, dan ViGEmBus tidak disertakan; semuanya dipasang terpisah dari sumber resminya.
+
+## Edisi Microsoft Store
+
+Edisi Store berisi peran Bermain saja dan diperbarui oleh Microsoft Store. Cara membuat dan mengirimnya ada di [store/README.md](store/README.md). Data yang dipakai aplikasi dijelaskan di [kebijakan privasi](PRIVACY.md).

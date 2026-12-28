@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 class Prefs : Quality
 {
-    public string Host = "", Mac = ""; public bool Keys = true, Overlay, FMap = true, Home, Guided;
+    public string Host = "", Mac = ""; public bool Keys = true, Overlay, FMap = true, Home = AppInfo.HomeDefault, Guided;
     public Dictionary<string, Quality> PerGame = new Dictionary<string, Quality>(); public List<string> Games = new List<string>();
     public Quality For(string game) { Quality q; return game != null && PerGame != null && PerGame.TryGetValue(game, out q) ? q : this; }
     static string F { get { return Path.Combine(Sys.DataDir, "client.json"); } }
@@ -68,7 +68,11 @@ class ClientForm : Shell
     // Target realistis lewat internet: 20-30 ms
     public static Color Grade(double ms) { return ms <= 30 ? Ui.Good : ms <= 60 ? Ui.Warn : Ui.Bad; }
 
+#if STORE
+    public ClientForm() : base(AppInfo.Title, "Cloud Gaming")
+#else
     public ClientForm() : base("Cloud Gaming Client", "Client: tempat bermain")
+#endif
     {
         var p = Page("Main", "Main dari laptop ini", "Alamat host tampil di PC host, menu Status (Tailscale: 100.x, jaringan rumah: 192.168.x).");
         Ui.Lbl(p, "Alamat host", 28, 96, 200, 20); host = Ui.Box(p, 28, 117, 270); host.Font = Ui.F(12); host.Text = prefs.Host;
@@ -77,7 +81,7 @@ class ClientForm : Shell
         games = Ui.List(p, 28, 184, 644, 350); games.EmptyText = "Isi alamat host lalu klik Hubungkan (pertama kali) atau Muat daftar game."; games.DoubleClick += (s, e) => Play(false);
         lPin = Ui.At(new Label { BackColor = Ui.Panel, ForeColor = Ui.Accent, Font = Ui.F(44, FontStyle.Bold), TextAlign = ContentAlignment.BottomCenter, Visible = false }, 28, 184, 644, 170);
         lPinInfo = Ui.At(new Label { BackColor = Ui.Panel, ForeColor = Ui.Text, Font = Ui.F(10.5f), TextAlign = ContentAlignment.TopCenter, Padding = new Padding(Ui.S(60), Ui.S(14), Ui.S(60), 0), Visible = false }, 28, 354, 644, 180);
-        lPinInfo.Text = "Ketik PIN ini di PC host: buka Cloud Gaming sebagai Host, menu Pairing, lalu klik Izinkan perangkat.\n\nJendela Moonlight ikut terbuka. Biarkan sampai pairing selesai, lalu tutup.";
+        lPinInfo.Text = "Ketik PIN ini di PC host: buka Cloud Gaming sebagai Host, menu Pairing, lalu klik Izinkan perangkat. Tanpa aplikasi itu, ketik di halaman PIN milik Sunshine.\n\nJendela Moonlight ikut terbuka. Biarkan sampai pairing selesai, lalu tutup.";
         p.Controls.Add(lPin); p.Controls.Add(lPinInfo);
         bPlay = Ui.Button(p, "Main", 28, 548, 200, () => Play(false), true); bWake = Ui.Button(p, "Nyalakan host", 240, 548, 150, Wake); bQuit = Ui.Button(p, "Tutup game di host", 502, 548, 170, QuitGame);
 
@@ -154,7 +158,7 @@ class ClientForm : Shell
         Ui.Button(p, "Terapkan profil Kompetitif", 28, 504, 240, () =>
         {
             Touch(); cur.Competitive(); prefs.Save(); LoadQ();
-            MessageBox.Show(this, "Profil Kompetitif diterapkan" + (curGame == null ? " untuk semua game" : " untuk " + curGame) + ":\n120 FPS, H.264, layar penuh, tanpa frame pacing, decoder perangkat keras, bitrate minimal 20 Mbps.\n\nKalau layar laptop hanya 60 Hz atau host tidak kuat 120 FPS, turunkan Frame per detik.", "Cloud Gaming");
+            MessageBox.Show(this, "Profil Kompetitif diterapkan" + (curGame == null ? " untuk semua game" : " untuk " + curGame) + ":\n120 FPS, H.264, layar penuh, tanpa frame pacing, decoder perangkat keras, bitrate minimal 20 Mbps.\n\nKalau layar laptop hanya 60 Hz atau host tidak kuat 120 FPS, turunkan Frame per detik.", AppInfo.Title);
         }, true);
         Ui.Lbl(p, "Pintasan Ctrl+Alt+Shift: Q keluar, Z lepas mouse,\nX layar penuh, S statistik.", 280, 506, 392, 40, 9, false, Ui.Muted);
         cur = prefs; LoadQ();
@@ -207,13 +211,23 @@ class ClientForm : Shell
         lPad.Text = list.Count == 0 ? "" : list.Count + " controller terdeteksi. Tombol yang ditekan muncul langsung di daftar.";
     }
 
+#if STORE
+    const string HostHint = "PC host perlu Sunshine. Aplikasi penyiapnya ada di GitHub (gratis).";
+#else
+    const string HostHint = "Di PC host, buka Cloud Gaming lalu pilih Jadikan host.";
+#endif
     Guide guide;
     void GuidePage()
     {
         var p = Page("Panduan", "Panduan penyiapan", "Ikuti langkah ini dari atas. Titik hijau berarti langkah itu sudah beres.");
         guide = new Guide(p);
         guide.Add("Pasang Moonlight dan Tailscale", "Klik Siapkan. Untuk jaringan rumah saja, Tailscale boleh dilewati.", () => Moonlight.Exe != null && (prefs.Home || Sys.TailscaleIp() != null), "Siapkan", () => Go(3));
-        guide.Add("Siapkan PC host", "Di PC host, buka Cloud Gaming lalu pilih Jadikan host.", () => null, null, null);
+        guide.Add("Siapkan PC host", HostHint, () => null,
+#if STORE
+            "Buka GitHub", () => Sys.Open(AppInfo.HomeUrl));
+#else
+            null, null);
+#endif
         guide.Add("Isi alamat host dan hubungkan", "Alamatnya tampil di aplikasi host. Ketik PIN yang muncul ke host.", () => connected, "Buka Main", () => Go(0));
         guide.Add("Atur kualitas gambar", "Mulai dari 1080p, 60 FPS, 15 Mbps. Bisa dibuat per game.", () => null, "Buka", () => Go(1));
         guide.Add("Cek lag", "Hasil di bawah 40 ms terasa nyaman untuk hampir semua game.", () => null, "Cek", () => Go(2));
@@ -231,7 +245,7 @@ class ClientForm : Shell
             new KeyValuePair<string, string>("Terhubung ke host", connected ? "ya" : "belum"),
             new KeyValuePair<string, string>("Controller terdeteksi", string.Join("; ", Pads.Scan().Select(x => x.Title))),
         };
-        Bg(() => Report.Make("Bermain (client)", info, new string[0]), f => { MessageBox.Show(this, "Laporan disimpan di Desktop:\n" + f + "\n\nIsinya info versi dan status, tanpa kata sandi.", "Cloud Gaming"); Report.Show(f); });
+        Bg(() => Report.Make("Bermain (client)", info, new string[0]), f => { MessageBox.Show(this, "Laporan disimpan di Desktop:\n" + f + "\n\nIsinya info versi dan status, tanpa kata sandi.", AppInfo.Title); Report.Show(f); });
     }
     void Chk(Panel p, int y, string t, bool on, Action<bool> set, int x = 28) { var c = Ui.Check(p, t, x, y, 644 - x + 28, on); c.CheckedChanged += (s, e) => { set(c.Checked); prefs.Save(); }; }
     void Log(string t) { Post(() => log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + t + Environment.NewLine)); }
@@ -253,7 +267,15 @@ class ClientForm : Shell
         bSetup.Enabled = false; bool home = prefs.Home;
         Bg(() =>
         {
+#if STORE
+            // Edisi Store tidak memasang program lain; pengguna mengunduh sendiri dari situs resminya
+            if (Moonlight.Exe == null) { Sys.Open("https://moonlight-stream.org/"); throw new Exception("Moonlight belum terpasang. Situs resminya dibuka di browser: pasang versi Windows, lalu klik tombol ini lagi."); }
+            Log("Moonlight sudah terpasang.");
+            if (!home) { if (Sys.Tailscale == null) { Sys.Open("https://tailscale.com/download/windows"); throw new Exception("Tailscale belum terpasang. Situs resminya dibuka di browser. Kalau host berada di jaringan rumah yang sama, centang Jaringan rumah saja."); } Sys.TailscaleLogin(Log); }
+            return 0;
+#else
             Sys.Winget("MoonlightGameStreamingProject.Moonlight", "Moonlight", "https://github.com/moonlight-stream/moonlight-qt/releases/latest", () => Moonlight.Exe != null, Log); if (!home) { Sys.Winget("Tailscale.Tailscale", "Tailscale", "https://tailscale.com/download/windows", () => Sys.Tailscale != null, Log); Sys.TailscaleLogin(Log); } return 0;
+#endif
         }, r => { bSetup.Enabled = true; Log("Selesai. Buka menu Main untuk menghubungkan ke host."); Comp(null); }, x => { bSetup.Enabled = true; Log("GAGAL: " + x.Message); Comp(null); });
     }
     bool Ready()

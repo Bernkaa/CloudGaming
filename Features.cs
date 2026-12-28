@@ -278,6 +278,7 @@ static class Pads
     static string Pct(short v) { return ((int)Math.Round(v / 327.67)).ToString("+0;-0;0") + "%"; }
 }
 
+#if !STORE
 static class Autostart
 {
     const string Task = "Cloud Gaming Host";
@@ -293,6 +294,8 @@ static class Autostart
     }
 }
 
+#endif
+#if !STORE
 static class Covers
 {
     // Gambar sampul dari CDN Steam, disimpan sebagai PNG agar dibaca Sunshine dan Moonlight
@@ -314,6 +317,8 @@ static class Covers
     }
 }
 
+#endif
+
 // Laporan masalah: satu file ZIP berisi info dan log, tanpa kata sandi atau kunci
 static class Report
 {
@@ -325,7 +330,7 @@ static class Report
         using (var fs = File.Create(zip)) using (var z = new ZipArchive(fs, ZipArchiveMode.Create))
         {
             var sb = new StringBuilder();
-            sb.AppendLine("Cloud Gaming " + AppInfo.Version + " - laporan " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+            sb.AppendLine(AppInfo.Title + " " + AppInfo.Version + " - laporan " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
             sb.AppendLine("Peran: " + role); sb.AppendLine("Windows build: " + Sys.Build + (Sys.Arm ? " (ARM)" : "")); sb.AppendLine("Komputer: " + Environment.MachineName);
             foreach (var kv in info) sb.AppendLine(kv.Key + ": " + kv.Value);
             Put(z, "info.txt", sb.ToString());
@@ -376,7 +381,7 @@ class InputForm : Form
     public TextBox Box;
     public InputForm(string title, string hint, string value)
     {
-        Text = "Cloud Gaming"; BackColor = Ui.Bg; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = MaximizeBox = false; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
+        Text = AppInfo.Title; BackColor = Ui.Bg; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = MaximizeBox = false; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
         ClientSize = new Size(Ui.S(440), Ui.S(200));
         Ui.Lbl(this, title, 24, 18, 390, 28, 12, true); Ui.Lbl(this, hint, 24, 50, 392, 44, 9, false, Ui.Muted);
         Box = Ui.Box(this, 24, 100, 392); Box.Text = value ?? "";

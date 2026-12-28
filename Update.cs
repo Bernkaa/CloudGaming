@@ -21,7 +21,18 @@ static class AppInfo
     public const string DefaultRepo = "Bernkaa/CloudGaming";
 
     public const string License = "MIT License\n\nCopyright (c) 2026 Alvian William Yudhistira\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n";
+#if STORE
+    // Harus sama dengan displayName di store/identitas.json
+    public const string Title = "Bernka Cloud Gaming"; public const bool HomeDefault = true;
+    public const string ThirdParty = "Bernka Cloud Gaming tidak menyertakan program lain di dalam paketnya. Program berikut dipasang sendiri oleh pengguna dari situs resminya dan tunduk pada lisensinya masing-masing:\n\n  •  Moonlight (Moonlight Game Streaming Project): GPL-3.0\n  •  Sunshine (LizardByte), di PC host: GPL-3.0\n  •  Tailscale, opsional: lisensi dan ketentuan layanan Tailscale";
+#else
+    public const string Title = "Cloud Gaming"; public const bool HomeDefault = false;
     public const string ThirdParty = "Cloud Gaming tidak menyertakan program lain di dalam installer-nya. Program berikut dipasang terpisah dari sumber resminya dan tunduk pada lisensinya masing-masing:\n\n  •  Sunshine (LizardByte): GPL-3.0\n  •  Moonlight (Moonlight Game Streaming Project): GPL-3.0\n  •  Tailscale: lisensi dan ketentuan layanan Tailscale\n  •  ViGEmBus (Nefarius Software Solutions): lisensi dari pembuatnya";
+#endif
+    public const string HomeUrl = "https://github.com/Bernkaa/CloudGaming";
+    public const string PrivacyUrl = "https://github.com/Bernkaa/CloudGaming/blob/main/PRIVACY.md";
+    // Teks MIT dibungkus ulang supaya mengikuti lebar jendela
+    public static string LicenseText { get { return Regex.Replace(License, @"(?<!\n)\n(?!\n)", " ") + "\n\n----------\n\nKomponen pihak ketiga\n\n" + ThirdParty; } }
     public static readonly string[][] Notes =
     {
         new[] { "2.4.0", "26 Desember 2026",
@@ -85,6 +96,7 @@ static class AppInfo
     public static int Cmp(string a, string b) { return Parse(a).CompareTo(Parse(b)); }
 }
 
+#if !STORE
 class Release { public string Version, Notes, Url, Name, Sha256, Page; public long Size; }
 
 static class Updater
@@ -175,11 +187,12 @@ static class Updater
     }
 }
 
+#endif
 class NotesForm : Form
 {
     public NotesForm(string title, string text, string okText = "Tutup", string cancelText = null)
     {
-        Text = "Cloud Gaming"; BackColor = Ui.Bg; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = MaximizeBox = false; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
+        Text = AppInfo.Title; BackColor = Ui.Bg; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = MaximizeBox = false; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
         ClientSize = new Size(Ui.S(520), Ui.S(440));
         Ui.Lbl(this, title, 24, 18, 470, 30, 14, true);
         var t = Ui.At(new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Ui.Panel, ForeColor = Ui.Text, Font = Ui.F(10), ScrollBars = ScrollBars.Vertical, Text = text.Replace("\r", "").Replace("\n", "\r\n") }, 24, 58, 472, 312);
@@ -189,6 +202,7 @@ class NotesForm : Form
     }
 }
 
+#if !STORE
 // Halaman Pembaruan, dipakai oleh Host dan Client
 class UpdatePage
 {
@@ -251,3 +265,4 @@ class UpdatePage
         }, x => { busy = false; bCheck.Enabled = bInstall.Enabled = true; bar.Visible = false; state.ForeColor = Ui.Bad; state.Text = x.Message; });
     }
 }
+#endif

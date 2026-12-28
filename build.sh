@@ -1,6 +1,8 @@
 #!/bin/bash
 # ./build.sh        -> build/CloudGaming.exe dan installer (rilis)      ./build.sh TEST -> build untuk uji dengan layanan tiruan
-set -e; cd "$(dirname "$0")"; mkdir -p build; D=; [ "$1" = TEST ] && D=-define:TEST
+# ./build.sh STORE  -> build/CloudGaming.exe edisi Microsoft Store (hanya peran Bermain)
+set -e; cd "$(dirname "$0")"; mkdir -p build; D=; [ "$1" = TEST ] && D=-define:TEST; [ "$1" = STORE ] && D=-define:STORE; [ "$1" = STORETEST ] && D=-define:STORE,TEST
+H=Host.cs; case "$1" in STORE*) H=;; esac
 V=$(grep -oP 'Version = "\K[0-9.]+' Update.cs); VC=${V//./,},0
 n=CloudGaming; L=asInvoker; rm -f build/*.exe
 cat > build/$n.manifest <<M
@@ -15,7 +17,7 @@ M
 printf '1 ICON "CloudGaming.ico"\n1 24 "build/CloudGaming.manifest"\n1 VERSIONINFO\nFILEVERSION '$VC'\nPRODUCTVERSION '$VC'\nBEGIN\nBLOCK "StringFileInfo"\nBEGIN\nBLOCK "040904B0"\nBEGIN\nVALUE "FileDescription","Cloud Gaming"\nVALUE "ProductName","Cloud Gaming"\nVALUE "LegalCopyright","Copyright (c) 2026 Alvian William Yudhistira. MIT License"\nVALUE "FileVersion","'$V'"\nEND\nEND\nBLOCK "VarFileInfo"\nBEGIN\nVALUE "Translation",0x409,0x4B0\nEND\nEND\n' > build/$n.rc
 x86_64-w64-mingw32-windres --preprocessor=gcc --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED -O res build/$n.rc build/$n.res
 mcs -nologo -nowarn:0649 -target:winexe -platform:anycpu -optimize+ -sdk:4.5 $D -win32res:build/$n.res -out:build/$n.exe \
-  -r:System.Windows.Forms,System.Drawing,System.Web.Extensions,System.Core,System.Management,System.ServiceProcess,System.Security,System.IO.Compression Common.cs Host.cs Client.cs FKeys.cs Update.cs Features.cs App.cs
+  -r:System.Windows.Forms,System.Drawing,System.Web.Extensions,System.Core,System.Management,System.ServiceProcess,System.Security,System.IO.Compression Common.cs $H Client.cs FKeys.cs Update.cs Features.cs App.cs
 # Tanda tangan digital "Bernka" (sertifikat buatan sendiri): isi SIGN_PFX (path .pfx) dan SIGN_PASS di environment.
 # Stempel waktu dicoba lebih dulu; bila server tidak terjangkau, tanda tangan dibuat tanpa stempel waktu.
 sign() { [ -n "$SIGN_PFX" ] && [ -f "$SIGN_PFX" ] || return 0

@@ -1,0 +1,75 @@
+# Membuat paket MSIX untuk Microsoft Store, lalu memasang dan membukanya di Windows asli.
+# Hasilnya (paket tanpa tanda tangan + gambar listing) ada di Artifacts. Pengiriman ke Store dilakukan pemilik di Partner Center.
+name: Paket Microsoft Store
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get -o Acquire::Retries=5 update -qq && sudo apt-get -o Acquire::Retries=5 install -y -qq mono-complete binutils-mingw-w64-x86-64 gcc
+      - run: |
+          mkdir out
+          ./build.sh STORETEST && mv build/CloudGaming.exe out/CloudGaming-uji.exe
+          ./build.sh STORE && mv build/CloudGaming.exe out/CloudGaming.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: out, retention-days: 3 }
+  paket:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2025, windows-11-arm] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: Kemas, pasang, buka, dan hapus
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'; trap { Write-Host "::error title=Paket Store::$_"; exit 1 }
+          $v = [regex]::Match((Get-Content Update.cs -Raw), 'Version = "([\d.]+)"').Groups[1].Value; New-Item -ItemType Directory hasil -Force | Out-Null
+          $f = "$pwd\hasil\Bernka-Cloud-Gaming-$v.msix"; .\store\paket.ps1 -Exe exe\CloudGaming.exe -Versi $v -Keluar $f
+          # Salinan untuk uji ditandatangani dengan sertifikat sekali pakai. Yang diunggah tetap tanpa tanda tangan.
+          $i = Get-Content store\identitas.json -Raw | ConvertFrom-Json
+          $c = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject $i.publisher -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+          Export-Certificate -Cert $c -FilePath uji.cer | Out-Null; Import-Certificate uji.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1
+          Copy-Item $f uji.msix; & $st.FullName sign /fd SHA256 /sha1 $c.Thumbprint uji.msix; if ($LASTEXITCODE) { throw 'signtool' }
+          Add-AppxPackage uji.msix; $p = Get-AppxPackage $i.name; if (-not $p) { throw 'Tidak terpasang' }
+          explorer.exe "shell:AppsFolder\$($p.PackageFamilyName)!CloudGaming"
+          $w = 0; do { Start-Sleep 2; $w += 2; $q = @(Get-Process CloudGaming -ErrorAction SilentlyContinue) } until ($q.Count -or $w -ge 60); if ($q.Count -ne 1) { throw 'Tidak terbuka' }
+          Start-Sleep 12; $q[0].Refresh(); if ($q[0].HasExited) { throw 'Tertutup sendiri' }; if (-not $q[0].MainWindowHandle) { throw 'Jendelanya tidak muncul' }
+          if ($q[0].MainWindowTitle -ne $i.displayName) { throw "Judul jendela: $($q[0].MainWindowTitle)" }; if ($q[0].Path -notlike '*WindowsApps*') { throw $q[0].Path }
+          $data = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)"; if (-not (Get-ChildItem $data -Recurse -Filter client.json)) { throw 'Pengaturan tidak tersimpan di folder paket' }
+          if (Test-Path "$env:APPDATA\CloudGaming\client.json") { throw 'Menulis di luar folder paket' }
+          Stop-Process $q[0].Id -Force; Start-Sleep 2; Remove-AppxPackage $p.PackageFullName; if (Get-AppxPackage $i.name) { throw 'Tidak terhapus' }; if (Test-Path "$data\LocalCache") { throw 'Data tersisa' }
+          Write-Host "::notice title=Paket Store ${{ matrix.os }}::Versi $v dikemas, dipasang, dibuka, dan dihapus: LULUS"
+      - name: Gambar untuk listing
+        if: matrix.os == 'windows-2025'
+        shell: powershell
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host $_ }
+          .\store\gambar.ps1 -Exe exe\CloudGaming-uji.exe -Ke hasil\gambar
+      - name: Windows App Certification Kit
+        # Alat uji yang sama jenisnya dengan pemeriksaan teknis Store
+        if: matrix.os == 'windows-2025'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: powershell
+        run: |
+          $k = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"; if (-not (Test-Path $k)) { Write-Host '::warning title=WACK::Tidak ada di runner'; exit 0 }
+          & $k reset | Out-Null; & $k test -appxpackagepath "$pwd\uji.msix" -reportoutputpath "$pwd\hasil\wack.xml"
+          if (-not (Test-Path hasil\wack.xml)) { Write-Host '::warning title=WACK::Tidak menghasilkan laporan'; exit 0 }
+          [xml]$x = Get-Content hasil\wack.xml; $t = @($x.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText.Trim()) (opsional=$($_.OPTIONAL)): $($_.NAME) $(($_.MESSAGES.MESSAGE | ForEach-Object TEXT) -join ' | ')" })
+          Write-Host "::notice title=WACK $($x.REPORT.OVERALL_RESULT)::$(($t -join "`n") -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "store-${{ matrix.os }}", path: hasil }

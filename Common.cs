@@ -64,8 +64,8 @@ static class Ui
     public static ItemList List(Control p, int x, int y, int w, int h)
     { var l = At(new ItemList(), x, y, w, h); p.Controls.Add(l); return l; }
 
-    public static void Error(IWin32Window o, string m) { MessageBox.Show(o, m, "Cloud Gaming", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-    public static bool Ask(IWin32Window o, string m) { return MessageBox.Show(o, m, "Cloud Gaming", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; }
+    public static void Error(IWin32Window o, string m) { MessageBox.Show(o, m, AppInfo.Title, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    public static bool Ask(IWin32Window o, string m) { return MessageBox.Show(o, m, AppInfo.Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; }
 }
 
 class Btn : Button
@@ -150,10 +150,20 @@ class Shell : Form
         ClientSize = new Size(Ui.S(190 + CW), Ui.S(CH)); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         side = Ui.At(new Panel { BackColor = Ui.Panel }, 0, 0, 190, CH); Controls.Add(side);
+#if !STORE
         badge = Ui.Button(side, "", 12, CH - 96, 166, () => { if (upd != null) Go(updIndex); }, true); badge.Visible = false;
+#endif
         Ui.Lbl(side, "Versi " + AppInfo.Version, 21, CH - 128, 160, 20, 8.5f, false, Ui.Muted);
+#if !STORE
         Ui.Button(side, "Ganti peran", 12, CH - 50, 166, () => { if (CanLeave()) { Program.Home(); Close(); } });
-        Ui.Lbl(side, "Cloud Gaming", 20, 22, 168, 26, 13, true); Ui.Lbl(side, role, 21, 49, 160, 20, 9.5f, false, Ui.Accent);
+#endif
+        
+#if STORE
+        Ui.Lbl(side, "Bernka", 20, 22, 168, 26, 13, true);
+#else
+        Ui.Lbl(side, "Cloud Gaming", 20, 22, 168, 26, 13, true);
+#endif
+        Ui.Lbl(side, role, 21, 49, 160, 20, 9.5f, false, Ui.Accent);
     }
     protected Panel Page(string name, string heading, string sub)
     {
@@ -162,6 +172,21 @@ class Shell : Form
         var b = Ui.At(new Button { Text = name, FlatStyle = FlatStyle.Flat, TextAlign = ContentAlignment.MiddleLeft, Font = Ui.F(10), ForeColor = Ui.Text, BackColor = i == 0 ? Ui.Field : Ui.Panel, Cursor = Cursors.Hand, Padding = new Padding(Ui.S(12), 0, 0, 0) }, 8, 92 + i * 44, 174, 40);
         b.FlatAppearance.BorderSize = 0; b.Click += (s, e) => Go(i); side.Controls.Add(b); navs.Add(b); return p;
     }
+#if STORE
+    // Pembaruan diurus Microsoft Store, jadi halaman ini hanya berisi informasi
+    protected void AddUpdatePage()
+    {
+        var p = Page("Tentang", "Tentang aplikasi", "Pembaruan dipasang otomatis oleh Microsoft Store.");
+        var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98, 644, 118); p.Controls.Add(c);
+        Ui.Lbl(c, "Versi terpasang", 18, 14, 160, 22, 10, false, Ui.Muted); Ui.Lbl(c, AppInfo.Version, 180, 10, 200, 30, 14, true);
+        Ui.Button(c, "Cek di Microsoft Store", 18, 62, 200, () => Sys.Open("ms-windows-store://downloadsandupdates"), true);
+        Ui.Button(c, "Kebijakan privasi", 230, 62, 160, () => Sys.Open(AppInfo.PrivacyUrl));
+        Ui.Button(c, "Lisensi", 402, 62, 110, () => { using (var d = new NotesForm("Lisensi MIT", AppInfo.LicenseText)) d.ShowDialog(this); });
+        Ui.Lbl(p, "Butuh PC host", 28, 236, 640, 24, 11, true);
+        Ui.Lbl(p, "Aplikasi ini menampilkan game dari PC lain milik Anda yang menjalankan Sunshine. Gambar dan kontrol diteruskan oleh Moonlight. Untuk bermain di luar rumah, kedua komputer juga perlu Tailscale. Sunshine, Moonlight, dan Tailscale adalah program terpisah dari pembuatnya masing-masing.", 28, 264, 640, 96, 10, false, Ui.Muted);
+        Ui.Button(p, "Bantuan dan kode sumber", 28, 366, 220, () => Sys.Open(AppInfo.HomeUrl));
+    }
+#else
     Btn badge; UpdatePage upd; int updIndex;
     // Dipanggil di akhir konstruktor Host dan Client
     protected void AddUpdatePage()
@@ -174,6 +199,7 @@ class Shell : Form
             upd.Auto();
         };
     }
+#endif
     protected int Current { get { return pages.FindIndex(p => p.Visible); } }
     public void Go(int i)
     {
@@ -246,6 +272,7 @@ static class Sys
     }
     public static void Open(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
 
+#if !STORE
     // Winget sengaja tampil: ketentuan lisensi dibaca dan disetujui pengguna sendiri
     public static void Winget(string id, string name, string url, Func<bool> installed, Action<string> log)
     {
@@ -262,6 +289,7 @@ static class Sys
         catch (System.ComponentModel.Win32Exception) { Open(url); throw new Exception("winget tidak ada di PC ini. Halaman unduhan resmi " + name + " dibuka di browser. Pasang dari sana, lalu klik tombol siapkan lagi."); }
         log(name + " terpasang.");
     }
+#endif
     public static bool ValidHost(string h) { return Regex.IsMatch(h, @"^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$"); }
 
     // Nomor build Windows; 22000 ke atas berarti Windows 11

@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 
+#if !STORE
 // Layar awal: satu aplikasi, dua peran
 class HomeForm : Form
 {
@@ -31,6 +32,25 @@ class HomeForm : Form
     }
 }
 
+#endif
+
+#if STORE
+// Edisi Microsoft Store: hanya peran Bermain. Peran host butuh Administrator, service, dan driver, yang tidak cocok dengan aturan Store.
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Ui.Init();
+        Application.ThreadException += (s, e) => MessageBox.Show("Terjadi kesalahan: " + e.Exception.Message, AppInfo.Title);
+        bool first; using (new System.Threading.Mutex(true, "CloudGaming-client", out first))
+        {
+            if (!first) { MessageBox.Show(AppInfo.Title + " sudah terbuka.", AppInfo.Title); return; }
+            Application.Run(new ClientForm());
+        }
+    }
+}
+#else
 static class Program
 {
 #if TEST
@@ -56,7 +76,7 @@ static class Program
     static void Main(string[] a)
     {
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Ui.Init();
-        Application.ThreadException += (s, e) => MessageBox.Show("Terjadi kesalahan: " + e.Exception.Message, "Cloud Gaming");
+        Application.ThreadException += (s, e) => MessageBox.Show("Terjadi kesalahan: " + e.Exception.Message, AppInfo.Title);
         string mode = a.Length == 0 ? null : a[0] == "--host" ? "host" : a[0] == "--client" ? "client" : null;
         if (mode == null) { var h = new HomeForm(); Application.Run(h); mode = h.Choice; }
         if (mode == null) return;
@@ -68,3 +88,4 @@ static class Program
         }
     }
 }
+#endif
