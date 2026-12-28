@@ -20,9 +20,16 @@ foreach ($h in @(@(0,'main'), @(1,'kualitas'), @(2,'cek-lag'), @(5,'controller')
   $go.Invoke($f, @([int]$h[0])); if ($h[0] -eq 2) { [void]$f.GetType().GetMethod('Ping', $s).Invoke($f, @()); Tunggu 12 } else { Tunggu 3 }
   $n++; $c = $f.ClientSize; $o = $f.PointToScreen([Drawing.Point]::Empty)
   $j = New-Object Drawing.Bitmap $c.Width, $c.Height; $g = [Drawing.Graphics]::FromImage($j); $g.CopyFromScreen($o, [Drawing.Point]::Empty, $c); $g.Dispose()
+  # Pastikan yang terpotret memang jendela aplikasi, utuh, bukan desktop atau jendela lain
+  $kiri = $j.GetPixel(4, 4); $kanan = $j.GetPixel($c.Width - 4, $c.Height - 4); $utuh = $layar.Contains((New-Object Drawing.Rectangle $o, $c))
+  if (-not $utuh -or $kiri.ToArgb() -ne [Drawing.Color]::FromArgb(29,32,39).ToArgb() -or $kanan.ToArgb() -ne [Drawing.Color]::FromArgb(19,21,26).ToArgb()) { throw "Potret $($h[1]) salah: utuh=$utuh kiri=$kiri kanan=$kanan" }
   $b = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($b); $r = New-Object Drawing.Rectangle 0, 0, 1920, 1080
   $w = New-Object Drawing.Drawing2D.LinearGradientBrush $r, ([Drawing.Color]::FromArgb(52,68,38)), ([Drawing.Color]::FromArgb(11,13,16)), 50; $g.FillRectangle($w, $r)
   $g.DrawImageUnscaled($j, [int]((1920 - $c.Width) / 2), [int]((1080 - $c.Height) / 2)); $g.Dispose()
   $b.Save("$Ke\$n-$($h[1]).png", [Drawing.Imaging.ImageFormat]::Png)
 }
+function Isi($nama) { $f.GetType().GetField($nama, $s).GetValue($f) }
+$g = Isi 'games'; $st = (Isi 'lState').Text; $lag = (Isi 'lLag').Text; $jalur = (Isi 'lPath').Text
+if ($g.Items.Count -ne 5 -or $lag -notlike 'Rata-rata 2*') { throw "Data contoh tidak tampil: $($g.Items.Count) game, $st, $lag" }
+Write-Host "::notice title=Gambar listing::$n gambar 1920x1080, jendela $($f.ClientSize.Width)x$($f.ClientSize.Height) di layar $($layar.Width)x$($layar.Height). $st | $lag | $jalur"
 $f.Close(); Remove-Item $data -Recurse -Force
