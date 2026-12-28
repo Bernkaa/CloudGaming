@@ -69,17 +69,16 @@ The user interface is in Indonesian. No account or sign-in is needed.
 
 WHAT IT IS: a launcher and settings companion for the Moonlight client. It streams games from the user's own second PC. No games, subscription, or server included.
 
-DEPENDENCIES (also disclosed at the start of the description):
-- Moonlight (moonlight-stream.org), required on this PC. An ordinary app, with no driver or NT service.
-- Sunshine, on the other PC (the host).
-- Tailscale, optional, only for playing over the internet. It is off by default ("Jaringan rumah saja" is checked).
-The app does not download or install any of these. Its buttons open the official websites.
+DEPENDENCIES (also disclosed in the description). The app does not download or install them; its buttons open the official websites.
+- Moonlight (moonlight-stream.org), required on this PC. An ordinary app, no driver or service.
+- Tailscale, optional, off by default, only for playing over the internet. It has its own Windows service and network driver.
+- On the other PC (host) only: Sunshine, which runs as a Windows service, and optionally the ViGEmBus driver for controllers.
 
-HOST SETUP PAGE: the "PC host" page has a button that opens, in the browser, the installer of our own open-source full edition for setting up the host PC. It is optional, and the user downloads and runs it themselves. It does not change this Store app.
+HOST SETUP PAGE: "PC host" has a button that opens, in the browser, the installer of our own open-source full edition for the host PC. Optional; the user downloads and runs it. It does not change this Store app.
 
 TEST WITHOUT A HOST PC:
 1. Open the app. The setup guide (Panduan) appears.
-2. Komponen: shows whether Moonlight and Tailscale are installed. "Siapkan laptop ini" opens the official Moonlight website if it is missing.
+2. Komponen: shows whether Moonlight and Tailscale are installed.
 3. Gambar dan kontrol: change resolution, FPS, and bitrate.
 4. Tombol F1-F12: press F1 to F12 and see the tiles light up. Keys are not stored.
 5. Main: type 127.0.0.1 as the host address (Alamat host). Cek lag: click "Mulai cek" to measure the round trip.
@@ -90,4 +89,4 @@ FULL TEST WITH A HOST PC on the same network:
 3. Main: enter the host's IP address and click "Hubungkan". A 4-digit PIN appears. Enter it on the PIN page of Sunshine's web interface on the host.
 4. Pick "Desktop" from the list and click "Main". Leave the stream with Ctrl+Alt+Shift+Q.
 
-Updates come only from the Store. This edition has no updater of its own. Source: https://github.com/Bernkaa/CloudGaming
+Updates come only from the Store. Source: https://github.com/Bernkaa/CloudGaming
