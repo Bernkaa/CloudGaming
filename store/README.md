@@ -9,6 +9,7 @@ Edisi Store hanya berisi peran **Bermain**. Peran **Host** tetap di edisi GitHub
 | Hal | Edisi GitHub | Edisi Store |
 | --- | --- | --- |
 | Peran | Host dan Bermain | Bermain |
+| Penyiapan host | Di dalam aplikasi | Halaman **PC host** mengarahkan ke installer edisi GitHub lewat browser |
 | Pembaruan | Dari GitHub, di dalam aplikasi | Dari Microsoft Store |
 | Moonlight dan Tailscale | Dipasang lewat winget | Tombol membuka situs resminya |
 | Tailscale | Aktif sejak awal | Opsional: mulai dengan "Jaringan rumah saja" |
@@ -52,7 +53,7 @@ Bernka Cloud Gaming membantu Anda memainkan game dari PC sendiri di laptop lain.
 - Cek lag ke host dan lihat apakah koneksinya langsung atau lewat relay
 - Tes tombol F1-F12 dan controller sebelum bermain
 - Nyalakan PC host dari jauh dengan Wake-on-LAN, bila PC dan jaringannya mendukung
-- Panduan penyiapan langkah demi langkah
+- Panduan penyiapan langkah demi langkah, termasuk untuk PC host
 
 Aplikasi ini tidak menyediakan game, langganan, atau server. Anda memakai PC dan game milik sendiri. Lag bergantung pada jaringan Anda.
 
@@ -73,6 +74,8 @@ DEPENDENCIES (also disclosed at the start of the description):
 - Sunshine, on the other PC (the host).
 - Tailscale, optional, only for playing over the internet. It is off by default ("Jaringan rumah saja" is checked).
 The app does not download or install any of these. Its buttons open the official websites.
+
+HOST SETUP PAGE: the "PC host" page has a button that opens, in the default browser, the installer of our own open-source full edition, which sets up the host PC. The user downloads and runs it themselves, usually on another PC. It is optional: a host that already runs Sunshine works without it. The Store app is not updated or changed by it.
 
 TEST WITHOUT A HOST PC:
 1. Open the app. The setup guide (Panduan) appears.

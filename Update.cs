@@ -30,6 +30,8 @@ static class AppInfo
     public const string ThirdParty = "Cloud Gaming tidak menyertakan program lain di dalam installer-nya. Program berikut dipasang terpisah dari sumber resminya dan tunduk pada lisensinya masing-masing:\n\n  •  Sunshine (LizardByte): GPL-3.0\n  •  Moonlight (Moonlight Game Streaming Project): GPL-3.0\n  •  Tailscale: lisensi dan ketentuan layanan Tailscale\n  •  ViGEmBus (Nefarius Software Solutions): lisensi dari pembuatnya";
 #endif
     public const string HomeUrl = "https://github.com/Bernkaa/CloudGaming";
+    // Nama file tetap, selalu menunjuk ke installer versi terbaru
+    public const string SetupUrl = HomeUrl + "/releases/latest/download/CloudGaming-Setup.exe";
     public const string PrivacyUrl = "https://github.com/Bernkaa/CloudGaming/blob/main/PRIVACY.md";
     // Teks MIT dibungkus ulang supaya mengikuti lebar jendela
     public static string LicenseText { get { return Regex.Replace(License, @"(?<!\n)\n(?!\n)", " ") + "\n\n----------\n\nKomponen pihak ketiga\n\n" + ThirdParty; } }

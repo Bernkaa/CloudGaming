@@ -153,7 +153,11 @@ class Shell : Form
 #if !STORE
         badge = Ui.Button(side, "", 12, CH - 96, 166, () => { if (upd != null) Go(updIndex); }, true); badge.Visible = false;
 #endif
+#if STORE
+        Ui.Lbl(side, "Versi " + AppInfo.Version, 21, CH - 36, 160, 20, 8.5f, false, Ui.Muted);
+#else
         Ui.Lbl(side, "Versi " + AppInfo.Version, 21, CH - 128, 160, 20, 8.5f, false, Ui.Muted);
+#endif
 #if !STORE
         Ui.Button(side, "Ganti peran", 12, CH - 50, 166, () => { if (CanLeave()) { Program.Home(); Close(); } });
 #endif

@@ -100,6 +100,9 @@ class ClientForm : Shell
         KeyboardPage();
         PadPage();
         GuidePage();
+#if STORE
+        HostPage();
+#endif
         AddUpdatePage();
         FormClosing += (s, e) => SaveHost();
         Shown += (s, e) => Comp(ok => { if (!prefs.Guided) { prefs.Guided = true; prefs.Save(); Go(6); } else if (!ok) Go(3); else if (Sys.ValidHost(prefs.Host)) LoadGames(); });
@@ -212,7 +215,7 @@ class ClientForm : Shell
     }
 
 #if STORE
-    const string HostHint = "PC host perlu Sunshine. Aplikasi penyiapnya ada di GitHub (gratis).";
+    const string HostHint = "Pasang edisi lengkap di PC tempat game berjalan (gratis).";
 #else
     const string HostHint = "Di PC host, buka Cloud Gaming lalu pilih Jadikan host.";
 #endif
@@ -224,7 +227,7 @@ class ClientForm : Shell
         guide.Add("Pasang Moonlight dan Tailscale", "Klik Siapkan. Untuk jaringan rumah saja, Tailscale boleh dilewati.", () => Moonlight.Exe != null && (prefs.Home || Sys.TailscaleIp() != null), "Siapkan", () => Go(3));
         guide.Add("Siapkan PC host", HostHint, () => null,
 #if STORE
-            "Buka GitHub", () => Sys.Open(AppInfo.HomeUrl));
+            "Siapkan host", () => Go(7));
 #else
             null, null);
 #endif
@@ -234,6 +237,29 @@ class ClientForm : Shell
         guide.Add("Tes keyboard dan controller (opsional)", "Pastikan F1-F12 dan tombol controller terbaca sebelum bermain.", () => null, "Tes", () => Go(5));
         Ui.Button(p, "Periksa ulang", 28, 528, 150, () => guide.Refresh(this), true); Ui.Button(p, "Buat laporan masalah", 190, 528, 200, MakeReport);
     }
+#if STORE
+    // Peran host tidak ada di edisi Store. Installer edisi lengkap diunduh lewat browser dan dijalankan sendiri oleh pengguna.
+    void HostPage()
+    {
+        var p = Page("PC host", "Siapkan PC host", "PC host adalah PC tempat game berjalan. Peran ini ada di edisi lengkap, yang dipasang dari GitHub.");
+        string[][] t =
+        {
+            new[] { "1. Unduh installer di PC host", "Kalau PC host adalah komputer lain, salin tautannya lalu buka di sana." },
+            new[] { "2. Jalankan CloudGaming-Setup.exe", "Butuh izin Administrator. Windows bisa meminta konfirmasi karena installernya belum dikenal luas." },
+            new[] { "3. Pilih Jadikan host", "Buka Cloud Gaming di PC host, lalu ikuti panduannya untuk memasang Sunshine." },
+            new[] { "4. Hubungkan dari sini", "Ketik alamat yang tampil di PC host, lalu klik Hubungkan." },
+        };
+        for (int i = 0; i < t.Length; i++)
+        {
+            var c = Ui.At(new Panel { BackColor = Ui.Panel }, 28, 98 + i * 82, 644, 74); p.Controls.Add(c);
+            Ui.Lbl(c, t[i][0], 18, 12, 600, 24, 11, true); Ui.Lbl(c, t[i][1], 18, 40, 612, 22, 9.5f, false, Ui.Muted);
+        }
+        Ui.Button(p, "Unduh installer host", 28, 438, 200, () => Sys.Open(AppInfo.SetupUrl), true);
+        Button copy = null; copy = Ui.Button(p, "Salin tautan", 240, 438, 150, () => { try { Clipboard.SetText(AppInfo.SetupUrl); copy.Text = "Tersalin"; } catch { Ui.Error(this, "Tautan gagal disalin. Alamatnya:\n" + AppInfo.SetupUrl); } });
+        Ui.Button(p, "Buka Main", 402, 438, 130, () => Go(0));
+        Ui.Lbl(p, "Host disarankan memakai Windows 11 dengan kartu grafis Nvidia, AMD, atau Intel. Edisi Store ini tidak perlu dihapus: keduanya bisa terpasang di komputer yang sama. Edisi lengkap diperbarui dari menu Pembaruan di dalamnya.", 28, 492, 640, 64, 9.5f, false, Ui.Muted);
+    }
+#endif
     void MakeReport()
     {
         var info = new List<KeyValuePair<string, string>>
