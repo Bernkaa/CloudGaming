@@ -48,6 +48,8 @@ jobs:
           # Sebagai gantinya: pasang langsung, lalu pastikan winget mengenali dan bisa menghapusnya.
           $r = Jalan "$pwd\s.exe" '/S' 90; if ($r.Kode) { throw "Installer: kode $($r.Kode)" }; Terpasang 'Installer kedua'
           $r = Jalan winget 'list --name "Cloud Gaming" --accept-source-agreements --disable-interactivity' 120; if ($r.Kode -or $r.Teks -notmatch [regex]::Escape($m.Name)) { throw "list ($($r.Kode)): $($r.Teks)" }
+          # Installer 2.4.0 belum mendaftarkan perintah hapus senyap; versi berikutnya mendaftarkan nilai yang sama seperti ini
+          $lama = -not (Get-ItemProperty $k).QuietUninstallString; if ($lama) { Set-ItemProperty $k QuietUninstallString "`"$env:ProgramFiles\Cloud Gaming\Uninstall.exe`" /S"; Write-Host '::notice title=Hapus senyap::Belum didaftarkan oleh installer versi ini' }
           $r = Jalan winget "uninstall --manifest `"$($m.FullName)`" --silent --accept-source-agreements --disable-interactivity"; if ($r.Kode) { throw "uninstall ($($r.Kode)): $($r.Teks)" }; Terhapus 'winget'
           Write-Host "::notice title=winget $wv::$($m.Name): dikenali dan terhapus lewat winget: LULUS"
           $r = Jalan winget 'search --id Bernka.CloudGaming --exact --source winget --accept-source-agreements --disable-interactivity' 120; Write-Host "::notice title=Katalog::$($r.Teks -replace "`n",'%0A')"

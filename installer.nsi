@@ -76,6 +76,7 @@ Section
   WriteRegStr HKLM "${REG}" Publisher "Bernka"
   WriteRegStr HKLM "${REG}" DisplayIcon "$INSTDIR\CloudGaming.ico"
   WriteRegStr HKLM "${REG}" UninstallString '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKLM "${REG}" QuietUninstallString '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKLM "${REG}" NoModify 1
   WriteRegDWORD HKLM "${REG}" NoRepair 1
 SectionEnd
