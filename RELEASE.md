@@ -7,7 +7,7 @@
 5. GitHub Actions (`.github/workflows/release.yml`) memastikan tag sama dengan versi di `Update.cs`, membangun installer, melampirkan `CloudGaming-Setup-<versi>.exe`, dan menambahkan catatan serta hash SHA-256 ke rilis. Tunggu sampai lambang centang hijau muncul di tab Actions (sekitar 3 menit).
 6. Setelah installer terlampir, workflow menghapus rilis lama dan menyisakan satu versi sebelumnya, karena winget masih menunjuk ke sana. Tag versi lama tetap ada.
 7. Ajukan versi baru ke winget. Caranya ada di [winget/README.md](winget/README.md).
-7. Aplikasi yang terpasang akan menemukan versi baru dalam sehari, atau langsung lewat menu Pembaruan.
+8. Aplikasi yang terpasang akan menemukan versi baru saat dibuka, atau lewat menu Pembaruan.
 
 Repo harus publik. Untuk memakai repo lain, buat `%APPDATA%\CloudGaming\update.json` berisi `{"Repo":"pemilik/nama-repo"}`.
 Pembaruan hanya dipasang jika hash SHA-256 file cocok dengan yang dicatat GitHub.

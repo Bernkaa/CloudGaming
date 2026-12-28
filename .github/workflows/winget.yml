@@ -10,22 +10,36 @@ permissions:
 jobs:
   uji:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          trap { Write-Host "::error title=winget::$_"; exit 1 }
+          trap { Write-Host "::error title=winget::$("$_" -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          # Tiap perintah dibatasi waktunya, supaya yang macet langsung ketahuan
+          function Jalan($exe, $arg, $detik = 240) {
+            $p = Start-Process $exe $arg -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt; $null = $p.Handle; $habis = -not $p.WaitForExit($detik * 1000)
+            $t = ((Get-Content o.txt, e.txt -Encoding utf8 | Where-Object { $_ -match '\w' }) -join "`n"); Write-Host "> $exe $arg`n$t"
+            if ($habis) { $l = Get-Process | Where-Object { $_.Name -match 'winget|CloudGaming|Un_|WindowsPackage|AppInstaller' } | ForEach-Object { "$($_.Name) [$($_.MainWindowTitle)]" }; taskkill /f /t /pid $p.Id | Out-Null; throw "MACET ${detik} detik: $exe $arg`n$t`nProses: $($l -join ', ')" }
+            [pscustomobject]@{ Kode = $p.ExitCode; Teks = $t }
+          }
           $k = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudGaming'; $e = "$env:ProgramFiles\Cloud Gaming\CloudGaming.exe"
           $m = Get-ChildItem winget\manifests\b\Bernka\CloudGaming -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1
-          $wv = winget --version; winget settings --enable LocalManifestFiles | Out-Null
-          $o = winget validate --manifest $m.FullName 2>&1 | Out-String; Write-Host $o; if ($LASTEXITCODE) { throw "validate: $o" }
-          $s = winget search --id Bernka.CloudGaming --exact --source winget --accept-source-agreements 2>&1 | Out-String; Write-Host "Katalog: $s"; $ada = $s -match 'Bernka\.CloudGaming'
-          $o = winget install --manifest $m.FullName --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-String; Write-Host $o; if ($LASTEXITCODE) { throw "install ($LASTEXITCODE): $o" }
-          if (-not (Test-Path $e)) { throw 'Aplikasi tidak terpasang' }; if (Get-Process CloudGaming -ErrorAction SilentlyContinue) { throw 'Aplikasi terbuka sendiri saat pemasangan senyap' }
-          $r = Get-ItemProperty $k; if ($r.DisplayVersion -ne $m.Name) { throw "Versi terdaftar: $($r.DisplayVersion)" }
-          $y = Get-Content "$($m.FullName)\Bernka.CloudGaming.installer.yaml" -Raw; if ($y -notmatch "(?m)^  Publisher: $([regex]::Escape($r.Publisher))\s*$") { throw "Penerbit terdaftar berbeda: $($r.Publisher)" }
-          $o = winget uninstall --manifest $m.FullName --silent --disable-interactivity 2>&1 | Out-String; Write-Host $o; if ($LASTEXITCODE) { throw "uninstall ($LASTEXITCODE): $o" }
-          Start-Sleep 5; if ((Test-Path $e) -or (Test-Path $k)) { throw 'Tersisa setelah dihapus' }
-          Write-Host "::notice title=winget $wv::$($m.Name): valid, terpasang senyap, dan terhapus: LULUS. Sudah ada di katalog: $ada"
+          $y = Get-Content "$($m.FullName)\Bernka.CloudGaming.installer.yaml" -Raw
+          # Dulu installernya langsung: unduh, cocokkan hash, pasang senyap, periksa, hapus
+          $u = [regex]::Match($y, 'InstallerUrl: (\S+)').Groups[1].Value; Invoke-WebRequest $u -OutFile s.exe; if ((Get-FileHash s.exe).Hash -ne [regex]::Match($y, 'InstallerSha256: (\w+)').Groups[1].Value) { throw 'Hash tidak cocok' }
+          $r = Jalan "$pwd\s.exe" '/S' 90; if ($r.Kode) { throw "Installer: kode $($r.Kode)" }
+          function Terpasang($cara) {
+            if (-not (Test-Path $e)) { throw "${cara}: tidak terpasang" }; if (Get-Process CloudGaming -ErrorAction SilentlyContinue) { throw "${cara}: aplikasi terbuka sendiri" }
+            $r = Get-ItemProperty $k; if ($r.DisplayVersion -ne $m.Name) { throw "Versi terdaftar: $($r.DisplayVersion)" }; if ($y -notmatch "(?m)^  Publisher: $([regex]::Escape($r.Publisher))\s*$") { throw "Penerbit terdaftar berbeda: $($r.Publisher)" }
+          }
+          function Terhapus($cara) { $w = 0; while (((Test-Path $e) -or (Test-Path $k)) -and $w -lt 30) { Start-Sleep 1; $w++ }; if ((Test-Path $e) -or (Test-Path $k)) { throw "${cara}: tersisa setelah dihapus" } }
+          Terpasang 'Installer'; $null = Jalan "$env:ProgramFiles\Cloud Gaming\Uninstall.exe" '/S' 60; Terhapus 'Uninstaller'
+          Write-Host '::notice title=Installer::Hash cocok, pasang senyap dan hapus senyap: LULUS'
+          $wv = (Jalan winget '--version' 60).Teks; $null = Jalan winget 'settings --enable LocalManifestFiles' 60
+          $r = Jalan winget "validate --manifest `"$($m.FullName)`" --disable-interactivity" 120; if ($r.Kode) { throw "validate ($($r.Kode)): $($r.Teks)" }; Write-Host "::notice title=winget $wv validate::$($r.Teks -replace "`n",'%0A')"
+          $r = Jalan winget "install --manifest `"$($m.FullName)`" --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"; if ($r.Kode) { throw "install ($($r.Kode)): $($r.Teks)" }; Terpasang 'winget'
+          $r = Jalan winget "uninstall --manifest `"$($m.FullName)`" --silent --accept-source-agreements --disable-interactivity"; if ($r.Kode) { throw "uninstall ($($r.Kode)): $($r.Teks)" }; Terhapus 'winget'
+          Write-Host "::notice title=winget $wv::$($m.Name): terpasang senyap dan terhapus lewat winget: LULUS"
+          $r = Jalan winget 'search --id Bernka.CloudGaming --exact --source winget --accept-source-agreements --disable-interactivity' 120; Write-Host "::notice title=Katalog::$($r.Teks -replace "`n",'%0A')"
           exit 0
