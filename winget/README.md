@@ -17,7 +17,7 @@ Browser terbuka untuk masuk ke GitHub. Setelah itu pull request dibuat otomatis 
 
 ## Yang mungkin menghambat
 
-Installer memakai sertifikat Bernka buatan sendiri, sehingga Windows SmartScreen menganggapnya belum dikenal. Pada uji kami, `winget install --manifest` berhenti menunggu jawaban di jendela SmartScreen. Kalau pemeriksaan Microsoft gagal karena hal ini, tandatangani installer dengan sertifikat tepercaya (misalnya lewat SignPath Foundation), terbitkan versi baru, lalu ajukan versi itu.
+Installer memakai sertifikat Bernka buatan sendiri, sehingga Windows SmartScreen menganggapnya belum dikenal. Pada uji kami, `winget install --manifest` berhenti menunggu jawaban di jendela SmartScreen. Kalau pemeriksaan Microsoft gagal karena hal ini, tandatangani installer dengan sertifikat dari lembaga yang dipercaya Windows, terbitkan versi baru, lalu ajukan versi itu. Pilihan berbayarnya antara lain Certum Open Source Code Signing. SignPath Foundation gratis, tetapi menilai reputasi proyek dan sudah menolak Bernka PC Utility pada Desember 2026 karena masih baru, jadi tunggu sampai penggunanya bertambah.
 
 ## Versi berikutnya
 
