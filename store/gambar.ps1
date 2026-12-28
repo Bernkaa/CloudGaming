@@ -32,4 +32,10 @@ function Isi($nama) { $f.GetType().GetField($nama, $s).GetValue($f) }
 $g = Isi 'games'; $st = (Isi 'lState').Text; $lag = (Isi 'lLag').Text; $jalur = (Isi 'lPath').Text
 if ($g.Items.Count -ne 5 -or $lag -notlike 'Rata-rata 2*') { throw "Data contoh tidak tampil: $($g.Items.Count) game, $st, $lag" }
 Write-Host "::notice title=Gambar listing::$n gambar 1920x1080, jendela $($f.ClientSize.Width)x$($f.ClientSize.Height) di layar $($layar.Width)x$($layar.Height). $st | $lag | $jalur"
+# Halaman PC host: tombol Salin tautan harus mengisi papan klip dengan tautan installer
+function Cari($c, $t) { foreach ($x in $c.Controls) { if ($x.Text -eq $t) { return $x }; $r = Cari $x $t; if ($r) { return $r } } }
+$go.Invoke($f, @([int]7)); Tunggu 1; [Windows.Forms.Clipboard]::Clear(); $b = Cari $f 'Salin tautan'; $b.PerformClick(); Tunggu 1; $isi = [Windows.Forms.Clipboard]::GetText()
+if ($b.Text -ne 'Tersalin' -or $isi -notlike 'https://github.com/*/releases/latest/download/CloudGaming-Setup.exe') { throw "Salin tautan gagal: '$($b.Text)' '$isi'" }
+$q = [Net.WebRequest]::Create($isi); $q.Method = 'HEAD'; $q.UserAgent = 'CloudGaming-uji'; $w = $q.GetResponse(); $besar = $w.ContentLength; $w.Close(); if ($besar -lt 100000) { throw "Tautan installer: $besar byte" }
+Write-Host "::notice title=PC host::Tautan tersalin dan bisa diunduh ($besar byte): $isi"
 $f.Close(); Remove-Item $data -Recurse -Force
