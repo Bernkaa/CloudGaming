@@ -16,8 +16,8 @@ Edisi Store hanya berisi peran **Bermain**. Peran **Host** tetap di edisi GitHub
 
 ## Langkah
 
-- [ ] 1. Partner Center: buat produk baru jenis **MSIX or PWA app**, pesan nama `Bernka Cloud Gaming`.
-- [ ] 2. Buka Product identity. Cocokkan dengan `store/identitas.json`. `publisher` dan `publisherDisplayName` sudah sama dengan Bernka PC Utility; `name` masih perkiraan dan harus disamakan.
+- [ ] 1. Partner Center: klik **New product**, pilih **Game** (dokumentasi Microsoft meminta jenis ini untuk game berformat MSIX), pesan nama `Bernka Cloud Gaming`.
+- [ ] 2. Buka halaman identitas produk (**Product identity**, atau **Game setup > Identity details**). Cocokkan dengan `store/identitas.json`. `publisher` dan `publisherDisplayName` sudah sama dengan Bernka PC Utility; `name` masih perkiraan dan harus disamakan.
 - [ ] 3. Bila ada yang berbeda, ubah `store/identitas.json`, lalu tunggu workflow **Paket Microsoft Store** hijau.
 - [ ] 4. Unduh artifact `store-windows-2025`: berisi `.msix` dan folder `gambar`.
 - [ ] 5. Isi bahan di bawah, unggah paket dan gambar, lalu kirim.
@@ -67,7 +67,7 @@ This is a classic .NET Framework desktop (Windows Forms) app packaged as MSIX, s
 
 The user interface is in Indonesian. No account or sign-in is needed.
 
-WHAT IT IS: a launcher and settings companion for the Moonlight client. It plays games from the user's own second PC. It includes no games, no subscription, and no server.
+WHAT IT IS: a launcher and settings companion for the Moonlight client. It streams games from the user's own second PC. No games, subscription, or server included.
 
 DEPENDENCIES (also disclosed at the start of the description):
 - Moonlight (moonlight-stream.org), required on this PC. An ordinary app, with no driver or NT service.
@@ -75,15 +75,14 @@ DEPENDENCIES (also disclosed at the start of the description):
 - Tailscale, optional, only for playing over the internet. It is off by default ("Jaringan rumah saja" is checked).
 The app does not download or install any of these. Its buttons open the official websites.
 
-HOST SETUP PAGE: the "PC host" page has a button that opens, in the default browser, the installer of our own open-source full edition, which sets up the host PC. The user downloads and runs it themselves, usually on another PC. It is optional: a host that already runs Sunshine works without it. The Store app is not updated or changed by it.
+HOST SETUP PAGE: the "PC host" page has a button that opens, in the browser, the installer of our own open-source full edition for setting up the host PC. It is optional, and the user downloads and runs it themselves. It does not change this Store app.
 
 TEST WITHOUT A HOST PC:
 1. Open the app. The setup guide (Panduan) appears.
 2. Komponen: shows whether Moonlight and Tailscale are installed. "Siapkan laptop ini" opens the official Moonlight website if it is missing.
 3. Gambar dan kontrol: change resolution, FPS, and bitrate.
 4. Tombol F1-F12: press F1 to F12 and see the tiles light up. Keys are not stored.
-5. Controller: connect a controller and press its buttons.
-6. Main: type 127.0.0.1 as the host address (Alamat host). Cek lag: click "Mulai cek" to measure the round trip.
+5. Main: type 127.0.0.1 as the host address (Alamat host). Cek lag: click "Mulai cek" to measure the round trip.
 
 FULL TEST WITH A HOST PC on the same network:
 1. Host: install Sunshine from https://github.com/LizardByte/Sunshine/releases and create its login.
