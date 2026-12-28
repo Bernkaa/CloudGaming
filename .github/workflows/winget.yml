@@ -16,11 +16,17 @@ jobs:
       - shell: pwsh
         run: |
           trap { Write-Host "::error title=winget::$("$_" -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          Add-Type @'
+          using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+          public class Jendela { delegate bool P(IntPtr h, IntPtr l); [DllImport("user32")] static extern bool EnumWindows(P p, IntPtr l); [DllImport("user32")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l); [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n); [DllImport("user32")] static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+            static string T(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
+            public static string[] Semua() { var r = new List<string>(); EnumWindows((h, l) => { if (IsWindowVisible(h)) { int p; GetWindowThreadProcessId(h, out p); var c = new List<string>(); EnumChildWindows(h, (k, m) => { if (IsWindowVisible(k) && T(k) != "") c.Add(T(k)); return true; }, IntPtr.Zero); r.Add(p + " \"" + T(h) + "\": " + string.Join(" / ", c)); } return true; }, IntPtr.Zero); return r.ToArray(); } }
+          '@
           # Tiap perintah dibatasi waktunya, supaya yang macet langsung ketahuan
-          function Jalan($exe, $arg, $detik = 240) {
+          function Jalan($exe, $arg, $detik = 90) {
             $p = Start-Process $exe $arg -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt; $null = $p.Handle; $habis = -not $p.WaitForExit($detik * 1000)
             $t = ((Get-Content o.txt, e.txt -Encoding utf8 | Where-Object { $_ -match '\w' }) -join "`n"); Write-Host "> $exe $arg`n$t"
-            if ($habis) { $l = Get-Process | Where-Object { $_.Name -match 'winget|CloudGaming|Un_|WindowsPackage|AppInstaller' } | ForEach-Object { "$($_.Name) [$($_.MainWindowTitle)]" }; taskkill /f /t /pid $p.Id | Out-Null; throw "MACET ${detik} detik: $exe $arg`n$t`nProses: $($l -join ', ')" }
+            if ($habis) { $l = [Jendela]::Semua(); taskkill /f /t /pid $p.Id | Out-Null; throw "MACET ${detik} detik: $exe $arg`n$t`nJendela terbuka:`n$($l -join "`n")" }
             [pscustomobject]@{ Kode = $p.ExitCode; Teks = $t }
           }
           $k = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudGaming'; $e = "$env:ProgramFiles\Cloud Gaming\CloudGaming.exe"
