@@ -1,6 +1,6 @@
 # Menerbitkan di winget
 
-Berkas pengajuan ada di `manifests/b/Bernka/CloudGaming/<versi>`. Workflow **Uji winget** memeriksanya, lalu memasang dan menghapus aplikasinya di Windows.
+Berkas pengajuan ada di `manifests/b/Bernka/CloudGaming/<versi>`. Workflow **Uji winget** memeriksanya, memasang installernya secara senyap, lalu menghapusnya lewat winget.
 
 ## Pengajuan pertama
 
@@ -14,6 +14,10 @@ wingetcreate submit "$env:TEMP\cg\CloudGaming-main\winget\manifests\b\Bernka\Clo
 ```
 
 Browser terbuka untuk masuk ke GitHub. Setelah itu pull request dibuat otomatis di `microsoft/winget-pkgs`. Bila bot Microsoft meminta persetujuan CLA, baca isinya dan balas di pull request sesuai petunjuknya.
+
+## Yang mungkin menghambat
+
+Installer memakai sertifikat Bernka buatan sendiri, sehingga Windows SmartScreen menganggapnya belum dikenal. Pada uji kami, `winget install --manifest` berhenti menunggu jawaban di jendela SmartScreen. Kalau pemeriksaan Microsoft gagal karena hal ini, tandatangani installer dengan sertifikat tepercaya (misalnya lewat SignPath Foundation), terbitkan versi baru, lalu ajukan versi itu.
 
 ## Versi berikutnya
 

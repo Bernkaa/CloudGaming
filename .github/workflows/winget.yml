@@ -1,4 +1,4 @@
-# Memeriksa berkas winget dan memasang aplikasinya lewat winget di Windows asli. Pengajuan ke winget-pkgs dilakukan pemilik.
+# Memeriksa berkas winget dan installer yang ditunjuknya di Windows asli. Pengajuan ke winget-pkgs dilakukan pemilik.
 name: Uji winget
 on:
   push:
@@ -44,8 +44,11 @@ jobs:
           Write-Host '::notice title=Installer::Hash cocok, pasang senyap dan hapus senyap: LULUS'
           $wv = (Jalan winget '--version' 60).Teks; $null = Jalan winget 'settings --enable LocalManifestFiles' 60
           $r = Jalan winget "validate --manifest `"$($m.FullName)`" --disable-interactivity" 120; if ($r.Kode) { throw "validate ($($r.Kode)): $($r.Teks)" }; Write-Host "::notice title=winget $wv validate::$($r.Teks -replace "`n",'%0A')"
-          $r = Jalan winget "install --manifest `"$($m.FullName)`" --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"; if ($r.Kode) { throw "install ($($r.Kode)): $($r.Teks)" }; Terpasang 'winget'
+          # "winget install --manifest" tidak diuji: SmartScreen menahan installer yang belum dikenal bila berkasnya lokal, dan pengaman itu tidak dimatikan di sini.
+          # Sebagai gantinya: pasang langsung, lalu pastikan winget mengenali dan bisa menghapusnya.
+          $r = Jalan "$pwd\s.exe" '/S' 90; if ($r.Kode) { throw "Installer: kode $($r.Kode)" }; Terpasang 'Installer kedua'
+          $r = Jalan winget 'list --name "Cloud Gaming" --accept-source-agreements --disable-interactivity' 120; if ($r.Kode -or $r.Teks -notmatch [regex]::Escape($m.Name)) { throw "list ($($r.Kode)): $($r.Teks)" }
           $r = Jalan winget "uninstall --manifest `"$($m.FullName)`" --silent --accept-source-agreements --disable-interactivity"; if ($r.Kode) { throw "uninstall ($($r.Kode)): $($r.Teks)" }; Terhapus 'winget'
-          Write-Host "::notice title=winget $wv::$($m.Name): terpasang senyap dan terhapus lewat winget: LULUS"
+          Write-Host "::notice title=winget $wv::$($m.Name): dikenali dan terhapus lewat winget: LULUS"
           $r = Jalan winget 'search --id Bernka.CloudGaming --exact --source winget --accept-source-agreements --disable-interactivity' 120; Write-Host "::notice title=Katalog::$($r.Teks -replace "`n",'%0A')"
           exit 0
